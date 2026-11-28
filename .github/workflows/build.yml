@@ -36,9 +36,9 @@ jobs:
           assert.equal(lock.version, version);
           assert.equal(lock.packages[''].version, version);
           const cargo = readFileSync('src-tauri/Cargo.toml', 'utf8');
-          assert.equal(cargo.match(/^version\\s*=\\s*"([^"]+)"/m)?.[1], version);
+          assert.equal(cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1], version);
           const cargoLock = readFileSync('src-tauri/Cargo.lock', 'utf8');
-          assert.equal(cargoLock.match(/\\[\\[package\\]\\]\\nname = "folio"\\nversion = "([^"]+)"/)?.[1], version);
+          assert.equal(cargoLock.match(/\[\[package\]\]\nname = "folio"\nversion = "([^"]+)"/)?.[1], version);
           if (process.env.GITHUB_REF_TYPE === 'tag') {
             assert.equal(process.env.GITHUB_REF_NAME, `v${version}`);
           }

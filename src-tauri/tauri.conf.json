@@ -11,13 +11,38 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{
-      "label": "main", "title": "Folio", "width": 1280, "height": 860,
-      "minWidth": 760, "minHeight": 580, "dragDropEnabled": false
-    }],
+    "windows": [
+      {
+        "label": "main",
+        "title": "Folio",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 760,
+        "minHeight": 580,
+        "dragDropEnabled": false
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
-  "bundle": { "active": false }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "category": "Utility",
+    "shortDescription": "Local PDF reader with contextual AI",
+    "longDescription": "A local desktop PDF reader with contextual AI assistance and optional offline text-to-speech.",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
+  }
 }

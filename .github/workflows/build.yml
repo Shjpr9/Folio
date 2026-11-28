@@ -2,10 +2,10 @@ name: Build and release
 
 on:
   push:
-    branches: [release]
+    branches: [main, release]
     tags: ['v*']
   pull_request:
-    branches: [release]
+    branches: [main, release]
   workflow_dispatch:
 
 permissions:

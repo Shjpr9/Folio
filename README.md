@@ -52,7 +52,7 @@ The workflow rejects tags that do not match the project version. Download execut
 1. Open a local PDF with **Open PDF** or Cmd/Ctrl+O.
 2. Navigate with the page field, toolbar arrows, left/right arrow keys, or Vim-style **h** (previous page) and **l** (next page). Use **j** to scroll down and **k** to scroll up; holding a key repeats. These shortcuts stay inactive while typing or using Settings. Use the zoom or fit-width controls as needed.
 3. Open **AI settings** and enter your endpoint URL, API key, and model.
-4. Highlight PDF text, then choose **Summarize** or **Ask selection**. Use **Summarize page** or **Ask page** for the visible page.
+4. Highlight PDF text, then choose **Summarize** or **Ask selection** under **Selected text**. Use **Summarize** or **Ask page** under **Current page** for the visible page.
 5. For a question, type in the question box and click the send arrow (or Cmd/Ctrl+Enter).
 
 Click the expand icon beside a completed AI answer to read it in a large, scrollable popup. The source and question stay with the answer, and the copy button remains available. Close it with **Esc** or the close button to return the same answer to the sidebar.

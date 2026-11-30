@@ -198,7 +198,19 @@ async fn real_optional_runtime_synthesizes_offline_and_stops() {
     }
     folio::tts::write_config(&dir, &dir).unwrap();
     let engine = fs::read(&exe).unwrap();
-    fs::write(dir.join("installation.json"), serde_json::to_vec(&serde_json::json!({"engine_size":engine.len(),"engine_sha256":format!("{:x}",Sha256::digest(&engine))})).unwrap()).unwrap();
+    let engine_sha256: String = Sha256::digest(&engine)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    fs::write(
+        dir.join("installation.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "engine_size": engine.len(),
+            "engine_sha256": engine_sha256,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     let manager = TtsManager::default();
     assert!(manager.status(&base).installed);
     let generation = manager.begin();

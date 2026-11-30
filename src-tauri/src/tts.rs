@@ -116,7 +116,13 @@ fn file_hash(path: &Path) -> Result<String, String> {
         }
         hash.update(&buffer[..n]);
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hash_hex(hash))
+}
+fn hash_hex(hash: Sha256) -> String {
+    hash.finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 pub fn validate_text(text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
@@ -367,7 +373,7 @@ impl TtsManager {
                 .downloaded += chunk.len() as u64;
         }
         self.check_download(generation)?;
-        if size != asset.size || format!("{:x}", hash.finalize()) != asset.sha256 {
+        if size != asset.size || hash_hex(hash) != asset.sha256 {
             return Err("Speech download failed its integrity check. Retry the download.".into());
         }
         file.sync_all()

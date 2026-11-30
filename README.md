@@ -22,15 +22,15 @@ Build a standalone desktop executable:
 npm run tauri -- build --no-bundle
 ```
 
-The executable is written to `src-tauri/target/release/folio` (`folio.exe` on Windows). The Linux release workflow also creates DEB, RPM, and AppImage packages.
+The executable is written to `src-tauri/target/release/folio` (`folio.exe` on Windows). Packaging installers and signing are not configured.
 
 Build a debug executable with `npm run tauri -- build --debug --no-bundle`. The result is at `src-tauri/target/debug/folio` and can run directly without Node.js or a development server. Compiled binaries are not included in this repository.
 
 ## Releases
 
-The [build workflow](.github/workflows/build.yml) checks versions, runs JavaScript and Rust unit tests, and builds on pushes and pull requests to `release`, and on `v*` tag pushes. Linux x86_64 releases include `.deb`, `.rpm`, `.AppImage`, and the standalone `.tar.gz` executable archive. Windows x86_64 releases include the standalone `.exe`; macOS Apple Silicon releases include a standalone `.tar.gz` archive. Tag builds publish a GitHub Release only after all checks and builds succeed.
+The [build workflow](.github/workflows/build.yml) checks versions, runs JavaScript and Rust unit tests, and builds standalone executables on pushes and pull requests to `release`, and on `v*` tag pushes. Build artifacts cover Linux x86_64, Windows x86_64, and macOS Apple Silicon. Tag builds publish a GitHub Release only after all checks and builds succeed.
 
-The current project version is **1.0.0**. Release tags must match the version, for example **v1.0.0**. Push the release branch and its annotated tag to start the first release:
+The first version is **0.1.0**, tagged **v0.1.0**. Push the release branch and its annotated tag to start the first release:
 
 ```sh
 git push -u origin release
@@ -45,7 +45,7 @@ git push origin release
 git push origin v0.1.1
 ```
 
-The workflow rejects tags that do not match the project version. Download files from the repository's GitHub Releases page. On Debian and Ubuntu, install the DEB package with `sudo apt install ./folio-1.0.0-linux-amd64.deb`. On Fedora and compatible RPM distributions, use `sudo dnf install ./folio-1.0.0-linux-x86_64.rpm`. To run the AppImage, use `chmod +x folio-1.0.0-linux-x86_64.AppImage` and then execute it. The Linux `.tar.gz` archive contains the standalone executable. Windows downloads are `.exe` files; macOS downloads are standalone `.tar.gz` archives. Linux packages are currently unsigned. AppImage builds include the GStreamer media framework for audio playback; AppImage compatibility with older systems is still limited by the host glibc version. Windows requires WebView2, and macOS may require approval in Privacy & Security for an unsigned app.
+The workflow rejects tags that do not match the project version. Download executables from the repository's GitHub Releases page. Extract `.tar.gz` archives before running `folio`; Windows downloads are `.exe` files. These are unsigned executables without installers. Linux requires the Tauri runtime libraries (including WebKitGTK 4.1 and GTK 3); Windows requires WebView2, and macOS may require approval in Privacy & Security for an unsigned app.
 
 ## Read and ask
 

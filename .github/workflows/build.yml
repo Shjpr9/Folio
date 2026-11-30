@@ -2,10 +2,10 @@ name: Build and release
 
 on:
   push:
-    branches: [main, release]
+    branches: [release]
     tags: ['v*']
   pull_request:
-    branches: [main, release]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -74,36 +74,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev dpkg-dev rpm libfuse2 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev
       - run: npm ci
-      - name: Build Linux packages
-        if: runner.os == 'Linux'
-        run: npm run tauri -- build -- --locked
-      - name: Build standalone executable
-        if: runner.os != 'Linux'
-        run: npm run tauri -- build --no-bundle -- --locked
-      - name: Package build outputs
+      - run: npm run tauri -- build --no-bundle -- --locked
+      - name: Package executable
         run: |
           mkdir -p release
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            tar -czf release/folio-linux-x86_64.tar.gz -C src-tauri/target/release folio
-
-            version="$(node -p "require('./package.json').version")"
-            deb_file="$(find src-tauri/target/release/bundle/deb -type f -name '*.deb' -print -quit)"
-            rpm_file="$(find src-tauri/target/release/bundle/rpm -type f -name '*.rpm' -print -quit)"
-            appimage_file="$(find src-tauri/target/release/bundle/appimage -type f -iname '*.appimage' -print -quit)"
-
-            test -n "$deb_file" || { echo "DEB package was not generated"; exit 1; }
-            test -n "$rpm_file" || { echo "RPM package was not generated"; exit 1; }
-            test -n "$appimage_file" || { echo "AppImage was not generated"; exit 1; }
-
-            cp "$deb_file" "release/folio-${version}-linux-amd64.deb"
-            cp "$rpm_file" "release/folio-${version}-linux-x86_64.rpm"
-            cp "$appimage_file" "release/folio-${version}-linux-x86_64.AppImage"
-          elif [ "$RUNNER_OS" = "Windows" ]; then
-            cp src-tauri/target/release/folio.exe release/folio-windows-x86_64.exe
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp src-tauri/target/release/folio.exe release/folio-${{ matrix.platform }}.exe
           else
-            tar -czf release/folio-macos-aarch64.tar.gz -C src-tauri/target/release folio
+            tar -czf release/folio-${{ matrix.platform }}.tar.gz -C src-tauri/target/release folio
           fi
       - uses: actions/upload-artifact@v7
         with:

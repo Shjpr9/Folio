@@ -318,7 +318,7 @@ async function closeTab(tab) {
     }
   }
   updateTabs();
-  await tab.pdf.destroy();
+  await tab.pdf.loadingTask.destroy();
   saveSession().catch(error => errorAt('reader-error', error));
 }
 
@@ -348,12 +348,12 @@ async function openFile(file, path = null) {
     // shortcut: encrypted documents are rejected; add a password dialog when encrypted PDFs are needed.
     task.onPassword = () => { task.destroy(); errorAt('reader-error', 'Password-protected PDFs are not supported yet. Open an unlocked copy.'); };
     pdf = await task.promise;
-    if (version !== loadVersion) { await pdf.destroy(); return; }
+    if (version !== loadVersion) { await task.destroy(); return; }
     const saved = settings.reading_positions.find(position => position.document_id === documentId && (position.path ?? null) === path)
       ?? settings.reading_positions.findLast(position => position.document_id === documentId);
     const page = lastPage(saved ? [saved] : [], saved?.document_id ?? documentId, pdf.numPages);
     const firstPage = await pdf.getPage(page);
-    if (version !== loadVersion) { await pdf.destroy(); return; }
+    if (version !== loadVersion) { await task.destroy(); return; }
     const width = firstPage.getViewport({ scale: 1 }).width;
     const scale = saved?.zoom ?? settings.zoom ?? Math.max(0.35, Math.min(1.25, ($('viewport').clientWidth - 64) / width));
     const tab = { pdf, documentId, name: file.name, path, page, scale, text: '', selection: '', rendering: false,

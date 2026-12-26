@@ -9,3 +9,4 @@ Follow the reader toolbar in `index.html` and `src/style.css`. Reuse theme varia
 ## Verification and releases
 From the repository root use Node 24, npm ci, stable Rust and Tauri platform prerequisites. Run `npm run desktop` for native checks or `npm run dev` for Vite. Run `npm test`, `npm run test:e2e` (Chrome), `npm run build` and `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features`. For PDF load errors inspect the reader error and worker request in DevTools, then run the missing Map methods scenario in `tests/reader.spec.js` and open `tests/fixtures/reading.pdf` through the picker.
 Follow `.github/workflows/build.yml` for matching npm, Cargo, lockfile and Tauri versions. Pushing a matching v-prefixed tag builds and publishes the three desktop binaries.
+The Windows build exercises the ZIP branch of `extract_engine` in `src-tauri/src/tts.rs`. Check its compile log after zip upgrades because Linux tests compile only the tar path.

@@ -586,7 +586,8 @@ pub fn extract_engine(archive: &Path, output: &Path, is_zip: bool) -> Result<(),
                 let entry = archive
                     .by_index(i)
                     .map_err(|_| "Invalid speech engine archive.")?;
-                if Path::new(entry.name())
+                let name = entry.name().map_err(|_| "Invalid speech engine archive.")?;
+                if Path::new(name.as_ref())
                     .file_name()
                     .is_some_and(|n| n == "pocket-tts.exe")
                     && entry.is_file()

@@ -67,6 +67,18 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('PDF opens and advances in WebViews missing Map methods', async ({ page }) => {
+  const missingMethods = 'delete Map.prototype.getOrInsertComputed; delete WeakMap.prototype.getOrInsertComputed;';
+  await page.addInitScript(missingMethods);
+  await page.route(/pdf\.worker.*\.mjs(?!\?url)/, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: missingMethods + await response.text() });
+  });
+  await openPDF(page);
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.locator('#document-status')).toContainText('Page 2 of 3');
+});
+
 test('AI answers render safe Markdown in the sidebar and expanded popup', async ({ page }) => {
   await openPDF(page);
   await configure(page);

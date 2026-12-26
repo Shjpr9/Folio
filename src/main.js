@@ -1,7 +1,7 @@
 import './style.css';
 import MarkdownIt from 'markdown-it';
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { captureContext, captureAvailableContexts, pageText, selectionText } from './context.js';
 import { createSettingsStore, defaultSettings, documentKey, effectiveTheme, lastPage, rememberPage } from './settings.js';
 import { handleReaderKey, handleRecolorKey, handleFullscreenKey } from './keyboard.js';

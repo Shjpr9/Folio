@@ -99,6 +99,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/download-artifact@v8
         with:
           pattern: folio-*

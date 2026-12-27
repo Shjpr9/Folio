@@ -7,41 +7,40 @@ function press(key, overrides = {}) {
     target: { closest: () => null }, preventDefault() { this.defaultPrevented = true; }, ...overrides };
 }
 
-test('j and k scroll the PDF viewport down and up, including repeated key presses', () => {
-  const viewport = { scrollTop: 200, scrollBy(x, y) { this.scrollTop += y; } };
+test('j and k pass the scroll direction and key repeat state to the active scroller', () => {
+  const calls = [];
+  const scroll = (...args) => calls.push(args);
   const down = press('j');
-  handleReaderKey(down, viewport, () => assert.fail('scrolling must not change pages'));
-  assert.equal(viewport.scrollTop, 280);
+  handleReaderKey(down, scroll, () => assert.fail('scrolling must not change pages'));
   assert.equal(down.defaultPrevented, true);
-  handleReaderKey(press('j', { repeat: true }), viewport, () => assert.fail());
-  assert.equal(viewport.scrollTop, 360);
-  handleReaderKey(press('k'), viewport, () => assert.fail());
-  assert.equal(viewport.scrollTop, 280);
+  handleReaderKey(press('j', { repeat: true }), scroll, () => assert.fail());
+  handleReaderKey(press('k'), scroll, () => assert.fail());
+  assert.deepEqual(calls, [[1, undefined], [1, true], [-1, undefined]]);
 });
 
 test('h/l and existing arrow shortcuts move between pages', () => {
   let page = 5;
-  const viewport = { scrollBy() { assert.fail('page navigation must not scroll the old page'); } };
+  const scroll = () => assert.fail('page navigation must not scroll the old page');
   for (const [key, expected] of [['h', 4], ['l', 5], ['ArrowLeft', 4], ['ArrowRight', 5]]) {
     const event = press(key);
-    handleReaderKey(event, viewport, direction => { page += direction; });
+    handleReaderKey(event, scroll, direction => { page += direction; });
     assert.equal(page, expected);
     assert.equal(event.defaultPrevented, true);
   }
 });
 
 test('typing, native shortcuts, IME composition and handled events stay untouched', () => {
-  const viewport = { scrollBy() { assert.fail('unexpected scroll'); } };
+  const scroll = () => assert.fail('unexpected scroll');
   for (const override of [
     { target: { closest: () => ({}) } },
     { ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { isComposing: true }, { defaultPrevented: true },
   ]) {
     for (const key of ['h', 'j', 'k', 'l']) {
-      handleReaderKey(press(key, { preventDefault() { assert.fail('must preserve the event'); }, ...override }), viewport, () => assert.fail('unexpected page turn'));
+      handleReaderKey(press(key, { preventDefault() { assert.fail('must preserve the event'); }, ...override }), scroll, () => assert.fail('unexpected page turn'));
     }
   }
   const unrelated = press('x');
-  handleReaderKey(unrelated, viewport, () => assert.fail());
+  handleReaderKey(unrelated, scroll, () => assert.fail());
   assert.equal(unrelated.defaultPrevented, false);
 });
 
@@ -84,26 +83,26 @@ test('fullscreen shortcuts ignore modifiers and composition and do not toggle on
 test('j/k scroll an expanded answer while h/l cannot navigate the background PDF', () => {
   const popup = { id: 'answer-dialog' };
   const target = { closest: selector => selector.split(',').map(part => part.trim()).includes('dialog') ? popup : null };
-  const viewport = { scrollTop: 200, scrollBy(x, y) { this.scrollTop += y; } };
+  const directions = [];
+  const scroll = direction => directions.push(direction);
   const noPageTurn = () => assert.fail('must not navigate the background PDF');
   const down = press('j', { target });
-  handleReaderKey(down, viewport, noPageTurn);
-  assert.equal(viewport.scrollTop, 280);
+  handleReaderKey(down, scroll, noPageTurn);
   assert.equal(down.defaultPrevented, true);
-  handleReaderKey(press('k', { target }), viewport, noPageTurn);
-  assert.equal(viewport.scrollTop, 200);
-  for (const key of ['h', 'l', 'ArrowLeft', 'ArrowRight']) handleReaderKey(press(key, { target }), viewport, noPageTurn);
+  handleReaderKey(press('k', { target }), scroll, noPageTurn);
+  for (const key of ['h', 'l', 'ArrowLeft', 'ArrowRight']) handleReaderKey(press(key, { target }), scroll, noPageTurn);
+  assert.deepEqual(directions, [1, -1]);
 });
 
 test('popup question entry and other dialogs keep their normal typing behavior', () => {
-  const viewport = { scrollBy() { assert.fail('must not scroll while typing or in Settings'); } };
+  const scroll = () => assert.fail('must not scroll while typing or in Settings');
   for (const target of [
     { closest: selector => selector.includes('textarea') ? {} : { id: 'answer-dialog' } },
     { closest: selector => selector.split(',').map(part => part.trim()).includes('dialog') ? { id: 'settings-dialog' } : null },
   ]) {
     for (const key of ['j', 'k']) {
       const event = press(key, { target });
-      handleReaderKey(event, viewport, () => assert.fail());
+      handleReaderKey(event, scroll, () => assert.fail());
       assert.equal(event.defaultPrevented, false);
     }
   }

@@ -23,7 +23,7 @@ test('an EPUB opens offline and supports section links, images, zoom, keyboard a
   await expect(page.getByRole('img', { name: 'Field Notes cover' })).toBeVisible();
   expect(await page.getByRole('img', { name: 'Field Notes cover' }).evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Previous section' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Recolor PDF' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Invert EPUB colors' })).toBeEnabled();
   await page.getByRole('button', { name: 'Next section' }).click();
   await page.getByRole('link', { name: 'The river bank' }).press('Enter');
   await expect(status(page)).toContainText('Section 3 of 3');
@@ -32,7 +32,7 @@ test('an EPUB opens offline and supports section links, images, zoom, keyboard a
   await expect(page.getByRole('button', { name: 'Next section' })).toBeDisabled();
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(page.locator('#zoom-label')).toHaveText('115%');
-  await page.getByRole('button', { name: 'Reset section zoom' }).click();
+  await page.getByRole('button', { name: 'Zoom out' }).click();
   await expect(page.locator('#zoom-label')).toHaveText('100%');
   await page.getByRole('button', { name: 'EPUB fullscreen', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Exit EPUB fullscreen' })).toBeVisible();
@@ -41,6 +41,35 @@ test('an EPUB opens offline and supports section links, images, zoom, keyboard a
   await reader(page).press('Escape');
   await expect(page.getByRole('button', { name: 'EPUB fullscreen', exact: true })).toBeVisible();
   expect(requests).toEqual([]);
+});
+
+test('EPUB fit width fills the reader at the current text zoom and follows window resizing', async ({ page }) => {
+  await page.goto('/');
+  await selectFile(page, fixture);
+  await expect(status(page)).toContainText('Section 1 of 3');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(page.locator('#zoom-label')).toHaveText('115%');
+  const section = reader(page).getByRole('article');
+  const width = () => section.evaluate(element => element.offsetWidth);
+  const availableWidth = () => reader(page).evaluate(element => element.clientWidth - 64);
+  const normalWidth = await width();
+  const fit = page.locator('#fit');
+  await fit.click();
+  await expect(page.locator('#zoom-label')).toHaveText('115%');
+  await expect(fit).toHaveAccessibleName('Fit section width');
+  await expect(fit).toHaveAttribute('aria-pressed', 'true');
+  expect(await width()).toBe(await availableWidth());
+  expect(await width()).toBeGreaterThan(normalWidth);
+
+  await page.setViewportSize({ width: 1230, height: 860 });
+  expect(await width()).toBe(await availableWidth());
+  await page.getByRole('button', { name: 'Next section' }).click();
+  await expect(status(page)).toContainText('Section 2 of 3');
+  expect(await width()).toBe(await availableWidth());
+  await fit.click();
+  await expect(fit).toHaveAttribute('aria-pressed', 'false');
+  expect(await width()).toBe(normalWidth);
+  await expect(page.locator('#zoom-label')).toHaveText('115%');
 });
 
 test('native EPUB and PDF tabs retain separate positions and restore the active tab', async ({ page }) => {
@@ -122,9 +151,21 @@ test('native EPUB and PDF tabs retain separate positions and restore the active 
 
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(page.locator('#zoom-label')).toHaveText('115%');
+  const fit = page.getByRole('button', { name: 'Fit section width' });
+  await fit.click();
+  await expect(fit).toHaveAttribute('aria-pressed', 'true');
+  const invert = page.getByRole('button', { name: 'Invert EPUB colors' });
+  const section = reader(page).getByRole('article');
+  await invert.click();
+  await expect(invert).toHaveAttribute('aria-pressed', 'true');
+  await expect(section).toHaveCSS('filter', 'invert(0.9) hue-rotate(180deg)');
+  await reader(page).press('Control+r');
+  await expect(section).toHaveCSS('filter', 'none');
+  await invert.click();
   await reader(page).evaluate(element => { element.scrollTop = 500; });
   await page.getByRole('tab', { name: 'reading.pdf' }).click();
   await expect(status(page)).toContainText('Page 2 of 3');
+  await expect(page.getByRole('button', { name: 'Fit page width' })).not.toHaveAttribute('aria-pressed');
   await expect(page.locator('#zoom-label')).toHaveText(pdfZoom);
   await open.click();
   await expect(page.getByRole('tab')).toHaveCount(2);
@@ -134,6 +175,9 @@ test('native EPUB and PDF tabs retain separate positions and restore the active 
   await expect(page.getByRole('tab', { name: 'field-notes.epub' })).toHaveAttribute('aria-selected', 'true');
   await expect(status(page)).toContainText('Section 3 of 3');
   await expect(page.locator('#zoom-label')).toHaveText('115%');
+  await expect(fit).toHaveAttribute('aria-pressed', 'true');
+  await expect(invert).toHaveAttribute('aria-pressed', 'true');
+  await expect(section).toHaveCSS('filter', 'invert(0.9) hue-rotate(180deg)');
   await expect.poll(() => scrollTop(page)).toBe(500);
 });
 

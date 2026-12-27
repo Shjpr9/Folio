@@ -24,6 +24,18 @@ fn configured() -> Settings {
 }
 
 #[test]
+fn older_settings_default_to_english_and_saved_translation_language_survives_reload() {
+    let directory = Directory::new();
+    let mut settings = configured();
+    assert_eq!(settings.translation_language, "English");
+    settings.translation_language = "Persian".into();
+    save(&directory.0, &settings).unwrap();
+    settings.translation_language.clear();
+    assert!(save(&directory.0, &settings).is_err());
+    assert_eq!(load(&directory.0).unwrap().translation_language, "Persian");
+}
+
+#[test]
 fn missing_file_uses_system_theme_and_no_saved_zoom() {
     let directory = Directory::new();
     let result = serde_json::to_value(load(&directory.0).unwrap()).unwrap();
@@ -137,6 +149,23 @@ fn document_positions_survive_restart_without_losing_credentials() {
     assert_eq!(result["reading_positions"][0]["page"], 17);
     assert_eq!(result["reading_positions"][1]["document_id"], "pdf-two");
     assert_eq!(result["api_key"], "test-secret");
+}
+
+#[test]
+fn epub_fit_width_is_remembered_alongside_zoom_and_defaults_to_off() {
+    let directory = Directory::new();
+    let settings: Settings = serde_json::from_value(json!({
+        "reading_positions": [
+            {"document_id": "wide", "page": 2, "zoom": 1.15, "fit_width": true},
+            {"document_id": "legacy", "page": 3, "zoom": 1.3}
+        ]
+    }))
+    .unwrap();
+    save(&directory.0, &settings).unwrap();
+    let result = serde_json::to_value(load(&directory.0).unwrap()).unwrap();
+    assert_eq!(result["reading_positions"][0]["fit_width"], true);
+    assert_eq!(result["reading_positions"][0]["zoom"], 1.15);
+    assert_eq!(result["reading_positions"][1]["fit_width"], false);
 }
 
 #[test]

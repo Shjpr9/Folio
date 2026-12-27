@@ -159,6 +159,7 @@ button:disabled { cursor: default; opacity: .56; }
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+.epub-fit .epub-section { width: 100%; }
 .epub-section img { max-width: 100%; height: auto; vertical-align: middle; }
 .epub-section a[href] { color: var(--accent); }
 .epub-section pre { white-space: pre-wrap; }
@@ -217,6 +218,7 @@ button:disabled { cursor: default; opacity: .56; }
   text-align: left;
 }
 .action-card:enabled:hover { background: var(--surface); }
+.action-card[data-action="translate"] { grid-column: 1 / -1; }
 .action-card.active { background: var(--surface); border-color: var(--accent); }
 .assistant-empty { margin: 0; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; color: var(--muted); }
 
@@ -225,7 +227,6 @@ button:disabled { cursor: default; opacity: .56; }
 .provider-button:enabled:hover { color: var(--accent); }
 #provider-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .provider-button .icon { margin-left: auto; }
-.assistant-footer p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
 .question-box { margin-top: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .question-label, .question-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
@@ -288,7 +289,7 @@ dialog small { display: block; margin-top: 8px; }
 }
 
 [data-recolor-pdf="true"] .pdf-page { background: #1a1a1a; }
-[data-recolor-pdf="true"] .pdf-page canvas { filter: invert(.9) hue-rotate(180deg); }
+[data-recolor-pdf="true"] :is(.pdf-page canvas, .epub-section) { filter: invert(.9) hue-rotate(180deg); }
 
 .answer-actions { display: flex; gap: 4px; }
 .speech-selection { width: 100%; margin-top: 8px; justify-content: flex-start; font-size: 12px; }
@@ -305,6 +306,7 @@ dialog small { display: block; margin-top: 8px; }
 .speech-player label { font-size: 12px; margin: 0; }
 #answer-dialog > .speech-player { position: static; transform: none; max-width: 100%; width: 100%; flex-shrink: 0; margin-top: 12px; box-shadow: none; }
 .answer { white-space: normal; }
+.answer[dir="auto"] { white-space: pre-wrap; text-align: start; }
 .answer > :first-child { margin-top: 0; }
 .answer > :last-child { margin-bottom: 0; }
 .answer h1, .answer h2, .answer h3, .answer h4, .answer h5, .answer h6 { line-height: 1.4; }

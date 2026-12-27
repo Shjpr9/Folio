@@ -2,9 +2,9 @@ import './style.css';
 import MarkdownIt from 'markdown-it';
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { captureContext, captureAvailableContexts, pageText, selectionText } from './context.js';
+import { captureContext, captureAvailableContexts, pageText, selectionSentence, selectionText } from './context.js';
 import { createSettingsStore, defaultSettings, documentKey, effectiveTheme, lastPage, rememberPage } from './settings.js';
-import { handleReaderKey, handleRecolorKey, handleFullscreenKey } from './keyboard.js';
+import { createKeyboardScroll, handleReaderKey, handleRecolorKey, handleFullscreenKey } from './keyboard.js';
 import { createSpeechPlayer } from './tts.js';
 import { openEpub } from './epub.js';
 
@@ -21,6 +21,7 @@ let positionTimer;
 let closeSaveFailed = false;
 let settings = { ...defaultSettings };
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+const keyboardScroll = createKeyboardScroll(window.matchMedia('(prefers-reduced-motion: reduce)'));
 const settingsStore = createSettingsStore((command, args) => {
   if (!window.__TAURI__?.core) throw new Error('Use the desktop app to save settings.');
   return window.__TAURI__.core.invoke(command, args);
@@ -159,12 +160,14 @@ async function renderPage(number, scale = reader.scale, rememberZoom = false, po
     return;
   }
   if (reader.epub && rememberZoom) position = { scroll_top: $('viewport').scrollTop };
+  keyboardScroll.stop();
   const version = ++renderVersion;
   hideContextMenu();
   renderTask?.cancel();
   textLayer?.cancel();
   reader.rendering = true;
   reader.selection = '';
+  reader.selectionRange = null;
   window.getSelection()?.removeAllRanges();
   updateControls();
   errorAt('reader-error');
@@ -275,7 +278,7 @@ function labelReader() {
   $('viewport').setAttribute('aria-label', `${format} ${unit}. Use j and k to scroll, h and l to change ${unit}s.`);
   $('current-page-heading').textContent = `Current ${unit}`;
   $('question').placeholder = `Ask about the selected text or ${unit}`;
-  $('assistant-empty').textContent = `Select text or use the current ${unit} to get a summary or ask a question.`;
+  $('assistant-empty').textContent = `Select text to look up its meaning, or use the current ${unit} to get a summary or ask a question.`;
   $('pdf-context-menu').setAttribute('aria-label', `${format} AI actions`);
   for (const button of actions.filter(button => button.dataset.scope === 'page')) {
     const verb = button.dataset.action === 'ask' ? 'Ask' : 'Summarize';
@@ -286,11 +289,18 @@ function labelReader() {
     const verb = button.dataset.contextAction === 'ask' ? 'Ask' : 'Summarize';
     button.querySelector('span').textContent = `${verb} current ${unit}`;
   }
-  $('recolor-pdf').disabled = Boolean(reader.epub);
-  const fit = reader.epub ? 'Reset section zoom' : 'Fit page width';
+  updateFitControl();
+  updateRecolorControl();
+  labelFullscreen();
+}
+
+function updateFitControl() {
+  const fit = reader.epub ? 'Fit section width' : 'Fit page width';
   $('fit').setAttribute('aria-label', fit);
   $('fit').title = fit;
-  labelFullscreen();
+  if (reader.epub) $('fit').setAttribute('aria-pressed', String(reader.fitWidth));
+  else $('fit').removeAttribute('aria-pressed');
+  $('page-shell').classList.toggle('epub-fit', Boolean(reader.epub && reader.fitWidth));
 }
 
 function updateTabs() {
@@ -330,6 +340,7 @@ function saveSession() {
   let positions = settings.reading_positions;
   for (const tab of tabs) positions = rememberPage(positions, tab.documentId, tab.page, {
     path: tab.path, scroll_top: tab.scroll_top ?? 0, scroll_left: tab.scroll_left ?? 0, zoom: tab.scale,
+    fit_width: tab.fitWidth,
   });
   return saveSettings({ reading_positions: positions, open_pdf_paths: tabs.filter(tab => tab.path).map(tab => tab.path), active_pdf_path: reader.path ?? null });
 }
@@ -370,6 +381,7 @@ async function closeTab(tab) {
   if (index < 0) return;
   tabs.splice(index, 1);
   if (tab === reader) {
+    keyboardScroll.stop();
     if (tabs.length) await activateTab(tabs[Math.min(index, tabs.length - 1)]);
     else {
       speech.stop();
@@ -441,7 +453,7 @@ async function openFile(file, path = null) {
     }
     const scale = saved?.zoom ?? (epub ? defaultZoom : settings.zoom ?? defaultZoom);
     const tab = { pdf, epub, pageCount, documentId, name: file.name, path, page, scale, text: '', selection: '', rendering: false,
-      scroll_top: saved?.scroll_top ?? 0, scroll_left: saved?.scroll_left ?? 0 };
+      scroll_top: saved?.scroll_top ?? 0, scroll_left: saved?.scroll_left ?? 0, fitWidth: epub ? saved?.fit_width ?? false : undefined };
     tabs.push(tab);
     loadingTask = null;
     await activateTab(tab, false);
@@ -494,12 +506,18 @@ function requestOpenDocument() {
   else $('file').click();
 }
 
+function updateRecolorControl() {
+  $('recolor-pdf').setAttribute('aria-pressed', String(settings.recolor_pdf));
+  $('recolor-pdf').setAttribute('aria-label', reader.epub ? 'Invert EPUB colors' : 'Recolor PDF');
+  const title = reader.epub ? 'Invert EPUB colors' : 'Recolor PDF for dark reading';
+  $('recolor-pdf').title = `${settings.recolor_pdf ? 'Restore original colors' : title} (Ctrl+R)`;
+}
+
 function applySettings() {
   const theme = effectiveTheme(settings.theme, systemTheme.matches);
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.recolorPdf = String(settings.recolor_pdf);
-  $('recolor-pdf').setAttribute('aria-pressed', String(settings.recolor_pdf));
-  $('recolor-pdf').title = `${settings.recolor_pdf ? 'Restore original PDF colors' : 'Recolor PDF for dark reading'} (Ctrl+R)`;
+  updateRecolorControl();
   const label = `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`;
   $('theme-toggle').setAttribute('aria-label', label);
   $('theme-toggle').setAttribute('aria-pressed', String(theme === 'dark'));
@@ -526,7 +544,8 @@ function saveSettings(patch, replaceUnreadable = false) {
 
 async function showSettings() {
   await settingsReady;
-  for (const name of ['endpoint_url', 'api_key', 'model', 'theme']) $('settings-form').elements[name].value = settings[name];
+  keyboardScroll.stop();
+  for (const name of ['endpoint_url', 'api_key', 'model', 'theme', 'translation_language']) $('settings-form').elements[name].value = settings[name];
   $('reopen-last-pdf').checked = settings.reopen_last_pdf;
   errorAt('settings-error');
   $('settings-dialog').showModal();
@@ -537,6 +556,9 @@ async function showSettings() {
 }
 
 function validateSettings(input) {
+  if (!input.translation_language || /[\u0000-\u001f\u007f-\u009f]/.test(input.translation_language)) {
+    throw new Error('Enter a translation language.');
+  }
   if (!input.endpoint_url && !input.model && !input.api_key) return;
   let url;
   try { url = new URL(input.endpoint_url); } catch { throw new Error('Enter a valid endpoint URL.'); }
@@ -560,7 +582,9 @@ async function runAI(action, source, question = '', popup = false) {
   errorAt('ai-error');
   $('assistant-empty').hidden = true;
   $('answer-card').hidden = false;
-  $('answer-kind').textContent = action === 'summarize' ? 'Summary' : 'Answer';
+  const translating = action === 'translate';
+  $('answer-kind').textContent = translating ? 'Meaning' : action === 'summarize' ? 'Summary' : 'Answer';
+  $('answer').dir = translating ? 'auto' : '';
   $('answer-source').textContent = `${source.label} · ${settings.model}`;
   $('asked-question').textContent = question;
   $('asked-question').hidden = !question;
@@ -569,8 +593,17 @@ async function runAI(action, source, question = '', popup = false) {
   if (popup) showAnswerPopup();
   updateControls();
   try {
-    const answer = await window.__TAURI__.core.invoke('complete', { request: { ...settings, action, text: source.text, question } });
-    if (version === aiVersion) $('answer').innerHTML = markdown.render(answer);
+    const { endpoint_url, api_key, model, translation_language } = settings;
+    const request = { endpoint_url, api_key, model, action, text: source.text, question };
+    if (translating) {
+      request.translation_language = translation_language;
+      if (source.sentence) request.sentence = source.sentence;
+    }
+    const answer = await window.__TAURI__.core.invoke('complete', { request });
+    if (version === aiVersion) {
+      if (translating) $('answer').textContent = answer;
+      else $('answer').innerHTML = markdown.render(answer);
+    }
   } catch (error) {
     if (version === aiVersion) {
       $('answer').textContent = '';
@@ -597,7 +630,13 @@ function fitPdf(page, max = 2.5) {
 }
 
 $('fit').addEventListener('click', async () => {
-  if (reader.epub) { renderPage(reader.page, 1, true); return; }
+  if (reader.epub) {
+    reader.fitWidth = !reader.fitWidth;
+    updateFitControl();
+    capturePosition();
+    saveSession().catch(error => errorAt('reader-error', error));
+    return;
+  }
   const tab = reader;
   const page = await tab.pdf.getPage(tab.page);
   if (reader === tab) renderPage(reader.page, fitPdf(page), true);
@@ -608,6 +647,7 @@ document.addEventListener('selectionchange', () => {
   const layer = selectionLayer();
   if (selection?.isCollapsed && !layer?.contains(selection.anchorNode)) return;
   reader.selection = selectionText(selection, layer);
+  reader.selectionRange = reader.selection && selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
   updateControls();
 });
 function activateAI(action, source, popup = false) {
@@ -619,7 +659,7 @@ function activateAI(action, source, popup = false) {
     if (popup) showAnswerPopup(true);
     $('question').focus();
   } else {
-    runAI('summarize', source, '', popup);
+    runAI(action, source, '', popup);
   }
 }
 for (const button of actions) {
@@ -627,6 +667,7 @@ for (const button of actions) {
   button.addEventListener('click', () => {
     try {
       const source = captureContext(reader, button.dataset.scope);
+      if (button.dataset.action === 'translate') source.sentence = selectionSentence(reader.selectionRange, selectionLayer());
       activateAI(button.dataset.action, source);
     } catch (error) { errorAt('ai-error', error); }
   });
@@ -661,13 +702,12 @@ $('theme-toggle').addEventListener('click', async () => {
     await saveSettings({ theme: effectiveTheme(settings.theme, systemTheme.matches) === 'dark' ? 'light' : 'dark' });
   } catch (error) { errorAt('reader-error', error); }
 });
-async function togglePdfRecolor() {
+async function toggleReaderRecolor() {
   await settingsReady;
-  if (reader.epub) return;
   try { await saveSettings({ recolor_pdf: !settings.recolor_pdf }); }
   catch (error) { errorAt('reader-error', error); }
 }
-$('recolor-pdf').addEventListener('click', togglePdfRecolor);
+$('recolor-pdf').addEventListener('click', toggleReaderRecolor);
 function labelFullscreen() {
   const label = `${readerFullscreen ? 'Exit ' : ''}${reader.epub ? 'EPUB' : 'PDF'} fullscreen`;
   $('pdf-fullscreen').setAttribute('aria-label', label);
@@ -675,6 +715,7 @@ function labelFullscreen() {
 }
 
 function applyFullscreen(fullscreen) {
+  keyboardScroll.stop();
   hideContextMenu();
   readerFullscreen = fullscreen;
   document.documentElement.dataset.readerFullscreen = String(fullscreen);
@@ -710,6 +751,7 @@ $('copy').addEventListener('click', async () => {
   catch { errorAt($('answer-dialog').open ? 'expanded-error' : 'ai-error', 'Clipboard access is unavailable. Select and copy the answer text.'); }
 });
 function showAnswerPopup(includeQuestion = false) {
+  keyboardScroll.stop();
   errorAt('expanded-error');
   $('answer-dialog-title').textContent = includeQuestion ? `Ask about ${reader.epub ? 'EPUB' : 'PDF'}` : 'AI response';
   if (includeQuestion) $('expanded-content').prepend($('question-form'));
@@ -721,6 +763,7 @@ function showAnswerPopup(includeQuestion = false) {
 $('expand-answer').addEventListener('click', () => showAnswerPopup());
 $('close-answer').addEventListener('click', () => $('answer-dialog').close());
 $('answer-dialog').addEventListener('close', () => {
+  keyboardScroll.stop();
   $('speech-home').append($('speech-player'));
   $('answer-area').before($('question-form'), $('ai-error'));
   $('answer-area').append($('answer-card'));
@@ -741,7 +784,13 @@ $('viewport').addEventListener('contextmenu', event => {
   if (!readerFullscreen || !reader.pageCount) return;
   event.preventDefault();
   if (reader.rendering) return;
-  menuSources = captureAvailableContexts({ ...reader, selection: selectionText(window.getSelection(), selectionLayer()) });
+  keyboardScroll.stop();
+  const selection = window.getSelection();
+  const layer = selectionLayer();
+  menuSources = captureAvailableContexts({ ...reader, selection: selectionText(selection, layer) });
+  if (menuSources.selection && selection.rangeCount) {
+    menuSources.selection.sentence = selectionSentence(selection.getRangeAt(0), layer);
+  }
   const menu = $('pdf-context-menu');
   menu.hidden = false;
   updateControls();
@@ -790,14 +839,21 @@ document.addEventListener('keydown', event => {
     else return;
   }
   if (handleFullscreenKey(event, readerFullscreen, setReaderFullscreen, !!document.querySelector('dialog[open]'))) return;
-  if (handleRecolorKey(event, togglePdfRecolor)) return;
+  if (handleRecolorKey(event, toggleReaderRecolor)) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') { event.preventDefault(); requestOpenDocument(); }
   const answerOpen = $('answer-dialog').open;
   if (!answerOpen && (!reader.pageCount || reader.rendering)) return;
-  handleReaderKey(event, answerOpen ? $('expanded-content') : $('viewport'), direction => {
+  handleReaderKey(event, (direction, repeat) => {
+    keyboardScroll.press(answerOpen ? $('expanded-content') : $('viewport'), direction, repeat);
+  }, direction => {
     if (!answerOpen) renderPage(reader.page + direction);
   });
 });
+document.addEventListener('keyup', event => keyboardScroll.release(event.key));
+document.addEventListener('focusin', event => {
+  if (event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) keyboardScroll.stop();
+});
+window.addEventListener('blur', keyboardScroll.stop);
 applySettings();
 const settingsReady = restoreSettings();
 settingsReady.then(() => {

@@ -9,6 +9,27 @@ export function selectionText(selection, layer) {
   return selection.toString().trim();
 }
 
+export function selectionSentence(range, layer) {
+  if (!range || !layer?.contains(range.commonAncestorContainer) || range.collapsed) return '';
+  const before = range.cloneRange();
+  before.setStart(layer, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  const after = range.cloneRange();
+  after.setStart(range.endContainer, range.endOffset);
+  after.setEnd(layer, layer.childNodes.length);
+
+  const text = part => {
+    const fragment = part.cloneContents();
+    for (const br of fragment.querySelectorAll('br')) br.replaceWith(' ');
+    return fragment.textContent;
+  };
+  const selected = text(range);
+  const prefix = text(before).split(/[.;]/).at(-1);
+  const suffix = /[.;]\s*$/.test(selected) ? '' : text(after).match(/^[^.;]*[.;]?/)[0];
+  const sentence = (prefix + selected + suffix).replace(/\s+/g, ' ').trim();
+  return sentence.length <= 120_000 && sentence !== selected.replace(/\s+/g, ' ').trim() ? sentence : '';
+}
+
 export function captureContext(reader, scope) {
   const text = (scope === 'selection' ? reader.selection : reader.text).trim();
   if (!text) throw new Error(scope === 'selection'

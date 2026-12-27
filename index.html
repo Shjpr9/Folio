@@ -15,6 +15,7 @@
       <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14 M12 5v14"/></symbol>
       <symbol id="i-summary" viewBox="0 0 24 24"><path d="M4 6h16 M4 12h16 M4 18h10"/></symbol>
+      <symbol id="i-translate" viewBox="0 0 24 24"><path d="M3 5h12 M9 3v2 M5 8a14 14 0 0 0 8 7 M13 5c0 5-4 9-9 11 M13 21l4-9 4 9 M14.5 18h5"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 1-8 8H5l-3 3V11a9 9 0 0 1 18 0Z M7 10h8 M7 14h5"/></symbol>
       <symbol id="i-selection" viewBox="0 0 24 24"><path d="M7 4H4v3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M9 8h6 M12 8v8 M9 16h6"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-.6 3-2 .9-2.6-1-2 3.5 2 2v2l-2 2 2 3.5 2.6-1 2 .9.6 3h4l.6-3 2-.9 2.6 1 2-3.5-2-2v-2l2-2-2-3.5-2.6 1-2-.9L13 3Z"/><circle cx="11" cy="12" r="3"/></symbol>
@@ -70,7 +71,7 @@
               <h1>Open a PDF or EPUB</h1>
               <p>Read, summarize, or ask about a passage.</p>
               <button id="open-empty" class="button primary"><svg class="icon"><use href="#i-folder"/></svg>Choose file</button>
-              <p class="empty-footnote">Documents stay on your device. AI requests send only the chosen text.</p>
+              <p class="empty-footnote">Documents stay on your device. You choose when to send text to your AI provider.</p>
             </div>
           </div>
           <div id="page-shell" class="page-shell" hidden><div id="page" class="pdf-page"></div></div>
@@ -79,6 +80,7 @@
         <div id="pdf-context-menu" class="pdf-context-menu" role="menu" aria-label="PDF AI actions" tabindex="-1" hidden>
           <button role="menuitem" data-context-action="summarize" data-context-scope="selection"><svg class="icon"><use href="#i-summary"/></svg>Summarize selection</button>
           <button role="menuitem" data-context-action="ask" data-context-scope="selection"><svg class="icon"><use href="#i-chat"/></svg>Ask selection</button>
+          <button role="menuitem" data-context-action="translate" data-context-scope="selection"><svg class="icon"><use href="#i-translate"/></svg>Translate selection</button>
           <button role="menuitem" id="speak-context-selection"><svg class="icon"><use href="#i-speaker"/></svg>Read selection aloud</button>
           <div class="context-separator" role="separator"></div>
           <button role="menuitem" data-context-action="summarize" data-context-scope="page"><svg class="icon"><use href="#i-summary"/></svg><span>Summarize current page</span></button>
@@ -93,6 +95,7 @@
             <div class="action-grid">
               <button class="action-card" data-action="summarize" data-scope="selection" disabled><svg class="icon"><use href="#i-summary"/></svg><span>Summarize</span></button>
               <button class="action-card" data-action="ask" data-scope="selection" disabled><svg class="icon"><use href="#i-chat"/></svg><span>Ask selection</span></button>
+              <button class="action-card" data-action="translate" data-scope="selection" disabled><svg class="icon"><use href="#i-translate"/></svg><span>Translate</span></button>
             </div>
             <button id="speak-selection" class="speech-selection button secondary" disabled><svg class="icon"><use href="#i-speaker"/></svg>Read selection aloud</button>
           </div>
@@ -120,7 +123,7 @@
             </div>
           </div>
         </div>
-        <footer class="assistant-footer"><button id="provider" class="provider-button"><span id="provider-dot" class="status-dot unconfigured"></span><span id="provider-label">Connect your AI provider</span><svg class="icon"><use href="#i-right"/></svg></button><p>Only the text you choose is sent to your provider.</p></footer>
+        <footer class="assistant-footer"><button id="provider" class="provider-button"><span id="provider-dot" class="status-dot unconfigured"></span><span id="provider-label">Connect your AI provider</span><svg class="icon"><use href="#i-right"/></svg></button></footer>
       </aside>
     </main>
 
@@ -144,6 +147,7 @@
         <label for="endpoint-url">Endpoint URL</label><input id="endpoint-url" name="endpoint_url" type="url" placeholder="https://api.example.com/v1" /><small>Base URL with version prefix, or full /chat/completions URL.<br/>Use HTTPS; HTTP is supported for localhost.</small>
         <label for="api-key">API key <span class="optional">Optional for local models</span></label><input id="api-key" name="api_key" type="password" placeholder="Your provider’s API key" autocomplete="off" />
         <label for="model">Model</label><input id="model" name="model" placeholder="Model name from your provider" />
+        <label for="translation-language">Translate to</label><input id="translation-language" name="translation_language" maxlength="80" required />
         <label for="appearance">Appearance</label><select id="appearance" name="theme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <label class="checkbox-setting" for="reopen-last-pdf"><input id="reopen-last-pdf" name="reopen_last_pdf" type="checkbox" checked /><span>Reopen open documents on startup</span></label>
         <section class="speech-settings" aria-labelledby="speech-settings-title">

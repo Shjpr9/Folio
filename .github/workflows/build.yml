@@ -110,4 +110,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" release/* --verify-tag --title "Folio $RELEASE_TAG" --generate-notes
+          gh release create "$RELEASE_TAG" release/* --verify-tag --title "Folio $RELEASE_TAG" --notes-from-tag

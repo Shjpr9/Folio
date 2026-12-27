@@ -1,4 +1,4 @@
-export const defaultSettings = { endpoint_url: '', api_key: '', model: '', theme: 'system', zoom: null, recolor_pdf: false, reading_positions: [], reopen_last_pdf: true, last_pdf_path: null, open_pdf_paths: null, active_pdf_path: null };
+export const defaultSettings = { endpoint_url: '', api_key: '', model: '', translation_language: 'English', theme: 'system', zoom: null, recolor_pdf: false, reading_positions: [], reopen_last_pdf: true, last_pdf_path: null, open_pdf_paths: null, active_pdf_path: null };
 
 export async function documentKey(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

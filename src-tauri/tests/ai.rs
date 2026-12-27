@@ -124,6 +124,105 @@ async fn summary_works_without_question_or_local_api_key() {
 }
 
 #[tokio::test]
+async fn translates_and_explains_the_selected_phrase_in_the_requested_language() {
+    let meaning = "صبح بخیر — در آغاز روز برای سلام کردن به کار می‌رود.";
+    let (url, handle) = server(
+        "200 OK",
+        json!({"choices":[{"message":{"content":meaning}}]}),
+    );
+    let mut input = request(&url);
+    input.action = "translate".into();
+    input.text = "Good morning".into();
+    input.question.clear();
+    assert_eq!(input.translation_language, "English");
+    input.translation_language = "Persian".into();
+    assert_eq!(complete(input).await.unwrap(), meaning);
+    let raw = handle.join().unwrap();
+    let body: Value = serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let message = body["messages"][1]["content"].as_str().unwrap();
+    assert!(message.contains("Explain the meaning of the source in plain \"Persian\""));
+    assert!(message.contains("give its translation first"));
+    assert_eq!(
+        message.split("<source>\n").nth(1),
+        Some("Good morning\n</source>")
+    );
+}
+
+#[tokio::test]
+async fn explains_an_english_word_in_english_by_default() {
+    let definition = "A large formal meal for many people, often held to celebrate something.";
+    let (url, handle) = server(
+        "200 OK",
+        json!({"choices":[{"message":{"content":definition}}]}),
+    );
+    let mut input = request(&url);
+    input.action = "translate".into();
+    input.text = "banquet".into();
+    input.question.clear();
+    assert_eq!(complete(input).await.unwrap(), definition);
+
+    let raw = handle.join().unwrap();
+    let body: Value = serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let message = body["messages"][1]["content"].as_str().unwrap();
+    assert!(message.contains("Explain the meaning of the source in plain \"English\""));
+    assert!(message
+        .contains("If it is already in the target language, give a definition or paraphrase"));
+    assert_eq!(
+        message.split("<source>\n").nth(1),
+        Some("banquet\n</source>")
+    );
+}
+
+#[tokio::test]
+async fn reports_a_repeated_word_as_a_failed_explanation() {
+    let (url, handle) = server(
+        "200 OK",
+        json!({"choices":[{"message":{"content":" Banquet "}}]}),
+    );
+    let mut input = request(&url);
+    input.action = "translate".into();
+    input.text = "banquet".into();
+    input.question.clear();
+    let result = complete(input).await;
+    handle.join().unwrap();
+    assert!(result.unwrap_err().contains("without explaining it"));
+}
+
+#[tokio::test]
+async fn sends_the_sentence_separately_from_the_word_to_explain() {
+    let meaning = "The land along the edge of a river.";
+    let (url, handle) = server(
+        "200 OK",
+        json!({"choices":[{"message":{"content":meaning}}]}),
+    );
+    let mut input = request(&url);
+    input.action = "translate".into();
+    input.text = "bank".into();
+    input.sentence = "We sat on the river bank;".into();
+    assert_eq!(complete(input).await.unwrap(), meaning);
+
+    let raw = handle.join().unwrap();
+    let body: Value = serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let message = body["messages"][1]["content"].as_str().unwrap();
+    assert!(message.contains("<source>\nbank\n</source>"));
+    assert!(message.contains("<sentence>\nWe sat on the river bank;\n</sentence>"));
+    assert!(message.contains("only to choose the meaning of the selected source"));
+}
+
+#[tokio::test]
+async fn rejects_invalid_translation_languages_before_requesting_a_provider() {
+    for language in [" ".into(), "x".repeat(81), "English\nFrench".into()] {
+        let mut input = request("http://127.0.0.1:1/v1");
+        input.action = "translate".into();
+        input.translation_language = language;
+        assert!(complete(input)
+            .await
+            .unwrap_err()
+            .contains("translation language"));
+    }
+}
+
+#[tokio::test]
 async fn rejects_empty_question_context_model_and_oversized_input_before_sending() {
     for field in ["text", "question", "model", "action"] {
         let mut input = serde_json::to_value(request("http://127.0.0.1:1/v1")).unwrap();

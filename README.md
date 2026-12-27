@@ -50,7 +50,7 @@ The workflow rejects tags that do not match the project version. Download execut
 ## Read and ask
 
 1. Open a local document with **Open PDF or EPUB** or Cmd/Ctrl+O.
-2. Navigate with the page field, toolbar arrows, left/right arrow keys, or Vim-style **h** (previous page) and **l** (next page). Use **j** to scroll down and **k** to scroll up; holding a key repeats. These shortcuts stay inactive while typing or using Settings. Use the zoom or fit-width controls as needed.
+2. Navigate with the page field, toolbar arrows, left/right arrow keys, or Vim-style **h** (previous page) and **l** (next page). Tap **j** or **k** to scroll down or up by 24 pixels. Hold either key to gradually speed up to about 80 pixels per 150 milliseconds. Scrolling stops when you release the held key. These shortcuts stay inactive while typing or using Settings. Use the zoom or fit-width controls as needed.
 3. Open **AI settings** and enter your endpoint URL, API key, and model.
 4. Highlight PDF text, then choose **Summarize** or **Ask selection** under **Selected text**. Use **Summarize** or **Ask page** under **Current page** for the visible page.
 5. For a question, type in the question box and click the send arrow (or Cmd/Ctrl+Enter).
@@ -58,6 +58,8 @@ The workflow rejects tags that do not match the project version. Download execut
 Click the expand icon beside a completed AI answer to read it in a large, scrollable popup. The source and question stay with the answer, and the copy button remains available. Close it with **Esc** or the close button to return the same answer to the sidebar.
 
 In the answer popup, **j** and **k** scroll the answer down/up. When the question box is focused, those keys type normally. PDF page navigation stays inactive behind the popup.
+
+To understand a word or phrase, select it and click **Translate** in the assistant. The AI explains its meaning in plain English and includes a translation if the text is in another language. In fullscreen, right-click the selection and choose **Translate selection** to open the result in the answer popup. Change **Translate to** in AI settings to get the explanation in another language.
 
 Click **PDF fullscreen** beside the zoom controls or press **F11** for fullscreen reading with the AI sidebar and app header hidden. The PDF toolbar, Vim navigation, zoom, and recoloring remain available. Press **Esc**, **F11**, or the fullscreen button again to return. Fullscreen is a temporary viewing mode and is not saved for the next launch.
 
@@ -77,7 +79,7 @@ The question box and each answer show their source page. Navigating after choosi
 
 ### Read EPUBs
 
-Folio opens unencrypted, reflowable EPUBs. Use the same navigation keys and number field to move by section. Follow links inside the book to jump to other parts of it. Headings, lists, and embedded JPEG, PNG, GIF, and WebP images use Folio's typography and theme. Zoom changes text size, and **Reset section zoom** restores the default size.
+Folio opens unencrypted, reflowable EPUBs. Use the same navigation keys and number field to move by section. Follow links inside the book to jump to other parts of it. Headings, lists, and embedded JPEG, PNG, GIF, and WebP images use Folio's typography and theme. Zoom changes text size. **Fit section width** expands the reading column at the current zoom. Click it again to return to the default width. Use **Invert EPUB colors** or Cmd/Ctrl+R to invert the section and its images.
 
 Use **Summarize section** or **Ask section** to send the current section to your configured provider. Highlight a passage for selection actions or read aloud. EPUB scripts, publisher styles, and external resources are blocked. Encrypted and fixed-layout books show an import error.
 
@@ -120,7 +122,7 @@ Include your provider's version prefix. HTTPS is required except for HTTP on loo
 ## Privacy and limits
 
 - PDF rendering, fonts, and worker assets stay local. There is no analytics or automatic AI request.
-- Only text from the selected passage or chosen page, plus your question, is sent to your configured provider when you trigger an action. That provider's privacy policy applies.
+- AI actions send the chosen text and any question to your configured provider. Translate also includes the surrounding sentence, bounded by periods or semicolons on the current page or section. That provider's privacy policy applies.
 - Endpoint URL, API key, model, appearance, and chosen zoom are saved in `settings.json` in Tauri's app config directory. On Linux, this is normally `~/.config/local.folio.reader/settings.json` (or under `$XDG_CONFIG_HOME`). The API key is stored **unencrypted**. On Linux/macOS, the app creates the directory with owner-only `0700` permissions and the file with `0600` permissions; Windows uses the user profile directory's inherited permissions. Treat the file and any backups as credentials.
 - Settings writes replace the file atomically. Failed writes are reported, and the previous settings file is retained. Saved changes survive app close; changes typed into the settings dialog must be applied first.
 - If saved settings cannot be read, automatic theme/zoom saves are blocked to protect the existing credentials. Re-enter and apply Settings explicitly to replace the unreadable file.

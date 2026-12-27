@@ -18,6 +18,7 @@ pub struct Settings {
     pub endpoint_url: String,
     pub api_key: String,
     pub model: String,
+    pub translation_language: String,
     pub theme: Theme,
     pub zoom: Option<f64>,
     pub recolor_pdf: bool,
@@ -34,6 +35,7 @@ impl Default for Settings {
             endpoint_url: String::new(),
             api_key: String::new(),
             model: String::new(),
+            translation_language: crate::ai::default_translation_language(),
             theme: Theme::default(),
             zoom: None,
             recolor_pdf: false,
@@ -55,10 +57,12 @@ pub struct ReadingPosition {
     pub scroll_top: f64,
     pub scroll_left: f64,
     pub zoom: Option<f64>,
+    pub fit_width: bool,
 }
 
 impl Settings {
     fn validate(&self) -> Result<(), String> {
+        crate::ai::validate_translation_language(&self.translation_language)?;
         if self
             .last_pdf_path
             .iter()

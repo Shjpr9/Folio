@@ -306,6 +306,184 @@ test('Vim keys scroll and navigate while question typing remains untouched', asy
   await expect(page.locator('#page-number')).toHaveValue('1');
 });
 
+test('a J/K tap moves one short step and a held key stops on release or page change', async ({ page }) => {
+  await openPDF(page);
+  const viewport = page.locator('#viewport');
+  await viewport.evaluate(element => {
+    window.scrollSamples = [];
+    element.addEventListener('scroll', () => window.scrollSamples.push(element.scrollTop));
+  });
+  const position = () => viewport.evaluate(element => element.scrollTop);
+  await page.keyboard.press('j');
+  await expect.poll(position).toBe(24);
+  expect(await page.evaluate(() => window.scrollSamples.some(top => top > 0 && top < 24))).toBe(true);
+  await page.keyboard.press('k');
+  await expect.poll(position).toBe(0);
+
+  await page.keyboard.down('j');
+  await expect.poll(position).toBeGreaterThan(50);
+  await page.keyboard.up('j');
+  const released = await position();
+  await page.waitForTimeout(200);
+  expect(await position()).toBe(released);
+
+  await page.keyboard.down('j');
+  await page.keyboard.press('l');
+  await expect(page.locator('#document-status')).toContainText('Page 2 of 3');
+  await page.waitForTimeout(200);
+  expect(await position()).toBe(0);
+  await page.keyboard.up('j');
+});
+
+test('holding J or K accelerates to a capped speed and release resets it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openPDF(page);
+  for (const zoom of ['140%', '155%', '170%']) {
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await expect(page.locator('#zoom-label')).toHaveText(zoom);
+  }
+  const viewport = page.locator('#viewport');
+  await viewport.focus();
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  const position = () => viewport.evaluate(element => element.scrollTop);
+
+  for (const key of ['j', 'k']) {
+    await viewport.evaluate((element, key) => {
+      element.scrollTop = key === 'j' ? 0 : element.scrollHeight;
+    }, key);
+    await page.keyboard.down(key);
+    let previous = await position();
+    const distances = [];
+    for (let interval = 0; interval < 8; interval++) {
+      await page.clock.runFor(160);
+      const current = await position();
+      distances.push((current - previous) * (key === 'j' ? 1 : -1));
+      previous = current;
+    }
+
+    expect(distances[1]).toBeGreaterThan(24);
+    expect(distances[3]).toBeGreaterThan(distances[1]);
+    // At the cap, about 80 pixels per 150 ms is 85 pixels per 160 ms.
+    for (const distance of distances.slice(-2)) {
+      expect(distance).toBeGreaterThanOrEqual(84);
+      expect(distance).toBeLessThanOrEqual(86);
+    }
+    await page.keyboard.up(key);
+    await page.clock.runFor(160);
+    expect(await position()).toBe(previous);
+    await page.keyboard.press(key);
+    await page.clock.runFor(160);
+    expect(Math.abs(await position() - previous)).toBe(24);
+  }
+});
+
+test('reduced motion moves directly by 24 pixels in a scrollable EPUB section', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(fileURLToPath(new URL('./fixtures/field-notes.epub', import.meta.url)));
+  await expect(page.locator('#document-status')).toContainText('Section 1 of 3');
+  const section = page.getByRole('spinbutton', { name: 'Section number' });
+  await section.fill('3');
+  await section.press('Tab');
+  await expect(page.locator('#document-status')).toContainText('Section 3 of 3');
+  await page.keyboard.press('j');
+  expect(await page.locator('#viewport').evaluate(element => element.scrollTop)).toBe(24);
+});
+
+test('the assistant footer shows the provider without translation helper text', async ({ page }) => {
+  await openPDF(page);
+
+  await expect(page.getByRole('button', { name: 'Connect your AI provider' })).toBeVisible();
+  await expect(page.getByText('Translate also sends the surrounding sentence to your provider.', { exact: true })).toHaveCount(0);
+});
+
+test('Translate sends the selected PDF word with its sentence and remembers the target language', async ({ page }) => {
+  await openPDF(page);
+  const sentence = 'A thoughtful question can change how we understand a page.';
+  const selection = 'thoughtful';
+  const selectWord = () => page.locator('.textLayer span').filter({ hasText: sentence }).evaluate((element, word) => {
+    const node = element.firstChild;
+    const start = node.textContent.indexOf(word);
+    getSelection().setBaseAndExtent(node, start, node, start + word.length);
+  }, selection);
+  const translate = page.getByRole('button', { name: 'Translate', exact: true });
+  await expect(translate).toBeDisabled();
+  await selectPassage(page);
+  await translate.click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  const language = page.getByLabel('Translate to');
+  await expect(language).toHaveValue('English');
+  expect(await page.evaluate(() => window.sentRequests)).toEqual([]);
+  await page.getByLabel('Endpoint URL').fill('https://example.com/v1');
+  await page.getByLabel('Model', { exact: true }).fill('test-model');
+  await page.getByRole('button', { name: 'Use these settings' }).click();
+  await expect(language).toBeHidden();
+  await selectWord();
+  const explanation = 'Showing careful consideration.';
+  await page.evaluate(meaning => { window.holdAI = true; window.aiAnswer = meaning; }, explanation);
+  await translate.click();
+  await expect(translate).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.sentRequests.map(({ request }) => request))).toEqual([
+    expect.objectContaining({ action: 'translate', text: selection, sentence, translation_language: 'English', question: '' }),
+  ]);
+  await page.evaluate(() => window.releaseAI());
+  await expect(page.locator('#answer-kind')).toHaveText('Meaning');
+  await expect(page.locator('#answer')).toHaveText(explanation);
+
+  await page.getByRole('button', { name: 'AI settings', exact: true }).click();
+  await language.fill('   ');
+  await page.getByRole('button', { name: 'Use these settings' }).click();
+  await expect(page.locator('#settings-error')).toHaveText('Enter a translation language.');
+  await language.fill('Persian');
+  await page.getByRole('button', { name: 'Use these settings' }).click();
+  await expect(language).toBeHidden();
+  await openPDF(page);
+  await page.getByRole('button', { name: 'PDF fullscreen', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'PDF AI actions' });
+  const translateSelection = menu.getByRole('menuitem', { name: 'Translate selection' });
+  await page.locator('#viewport').dispatchEvent('contextmenu');
+  await expect(translateSelection).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await selectWord();
+  await page.evaluate(() => { window.aiAnswer = 'سنجیده — با **دقت و فکر**'; });
+  await page.locator('#viewport').dispatchEvent('contextmenu');
+  await translateSelection.click();
+  const answer = page.getByRole('dialog', { name: 'AI response' });
+  await expect(answer.locator('#answer')).toHaveText('سنجیده — با **دقت و فکر**');
+  await expect(answer.locator('#answer')).toHaveAttribute('dir', 'auto');
+  expect(await page.evaluate(() => window.sentRequests.map(({ request }) => request))).toEqual([
+    expect.objectContaining({ action: 'translate', translation_language: 'Persian', text: selection, sentence }),
+  ]);
+});
+
+test('translating an EPUB selection reports provider errors and can be retried', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(fileURLToPath(new URL('./fixtures/field-notes.epub', import.meta.url)));
+  await expect(page.locator('#document-status')).toContainText('Section 1 of 3');
+  await configure(page);
+  const heading = page.locator('#page').getByRole('heading').first();
+  await heading.evaluate(element => {
+    element.textContent = 'The bank approved a loan. We sat on the river bank; the sun was setting.';
+    const node = element.firstChild;
+    const start = node.textContent.lastIndexOf('bank');
+    getSelection().setBaseAndExtent(node, start + 4, node, start);
+  });
+  const translate = page.getByRole('button', { name: 'Translate', exact: true });
+  await page.evaluate(() => { window.failAI = true; });
+  await translate.click();
+  await expect(page.locator('#ai-error')).toHaveText('Provider returned HTTP 401.');
+  await expect(translate).toBeEnabled();
+  await page.evaluate(() => { window.failAI = false; window.aiAnswer = 'Translated word'; });
+  await translate.click();
+  await expect(page.locator('#answer')).toHaveText('Translated word');
+  const source = { text: 'bank', sentence: 'We sat on the river bank;' };
+  expect(await page.evaluate(() => window.sentRequests.map(({ request: { text, sentence } }) => ({ text, sentence })))).toEqual([source, source]);
+  await page.getByRole('button', { name: 'Summarize', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.sentRequests.at(-1)?.request)).toMatchObject({ action: 'summarize', text: 'bank' });
+  expect(await page.evaluate(() => window.sentRequests.at(-1).request)).not.toHaveProperty('sentence');
+});
+
 test('Ctrl+R recolors the PDF without reloading, and restores the preference next launch', async ({ page }) => {
   await openPDF(page);
   await page.keyboard.press('Control+r');

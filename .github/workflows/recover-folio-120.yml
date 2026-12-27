@@ -1,0 +1,32 @@
+name: Publish existing Folio 1.2.0 build
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52093129603
+          pattern: folio-*
+          path: release
+          merge-multiple: true
+      - name: Upload and publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=(folio-linux-x86_64.tar.gz folio-macos-aarch64.tar.gz folio-windows-x86_64.exe)
+          release_id=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "v1.2.0" and .draft) | .id')
+          test -n "$release_id"
+          for asset in "${assets[@]}"; do
+            test -s "release/$asset"
+            if ! gh release view v1.2.0 --json assets --jq '.assets[].name' | grep -Fx "$asset"; then
+              gh release upload v1.2.0 "release/$asset"
+            fi
+            gh api "repos/$GH_REPO/releases/$release_id/assets" | jq -e --arg name "$asset" --arg digest "sha256:$(sha256sum "release/$asset" | cut -d ' ' -f1)" 'any(.name == $name and .digest == $digest and .state == "uploaded")'
+          done
+          gh release edit v1.2.0 --draft=false --latest

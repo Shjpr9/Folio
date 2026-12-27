@@ -2,31 +2,41 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-const MAX_PDF_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES: u64 = 100 * 1024 * 1024;
 
 fn check_file(path: &Path) -> Result<(), String> {
-    let metadata = fs::metadata(path)
-        .map_err(|_| "The PDF is missing or inaccessible. Choose it again with Open PDF.")?;
+    let metadata = fs::metadata(path).map_err(|_| {
+        "The document is missing or inaccessible. Choose it again with Open PDF or EPUB."
+    })?;
     if !metadata.is_file() {
-        return Err("Choose a PDF file, not a folder.".into());
+        return Err("Choose a PDF or EPUB file.".into());
     }
-    if metadata.len() > MAX_PDF_BYTES {
-        return Err("Please open a PDF smaller than 100 MiB.".into());
+    if metadata.len() > MAX_DOCUMENT_BYTES {
+        return Err("Please open a document smaller than 100 MiB.".into());
     }
     Ok(())
 }
 
-pub fn read_pdf_file(path: &Path) -> Result<Vec<u8>, String> {
+pub fn read_document_file(path: &Path) -> Result<Vec<u8>, String> {
     check_file(path)?;
-    let file = fs::File::open(path).map_err(|_| "Could not read the selected PDF.")?;
-    let mut bytes = Vec::new();
-    file.take(MAX_PDF_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Could not read the selected PDF.")?;
-    if bytes.len() as u64 > MAX_PDF_BYTES {
-        return Err("Please open a PDF smaller than 100 MiB.".into());
+    let extension = path.extension().and_then(|value| value.to_str());
+    let epub = extension.is_some_and(|value| value.eq_ignore_ascii_case("epub"));
+    if !epub && !extension.is_some_and(|value| value.eq_ignore_ascii_case("pdf")) {
+        return Err("Choose a PDF or EPUB file.".into());
     }
-    if !bytes[..bytes.len().min(1024)]
+    let file = fs::File::open(path).map_err(|_| "Could not read the selected document.")?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Could not read the selected document.")?;
+    if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err("Please open a document smaller than 100 MiB.".into());
+    }
+    if epub {
+        if !bytes.starts_with(b"PK\x03\x04") {
+            return Err("The selected file is not an EPUB.".into());
+        }
+    } else if !bytes[..bytes.len().min(1024)]
         .windows(5)
         .any(|header| header == b"%PDF-")
     {
@@ -68,11 +78,11 @@ impl PdfSession {
             .to_owned();
         let text = path
             .to_str()
-            .ok_or("The PDF path is not valid Unicode. Rename it and try again.")?
+            .ok_or("The document path is not valid Unicode. Rename it and try again.")?
             .to_owned();
         self.authorized
             .lock()
-            .map_err(|_| "Could not select the PDF.")?
+            .map_err(|_| "Could not select the document.")?
             .insert(path);
         Ok(PdfFile { name, path: text })
     }
@@ -80,10 +90,10 @@ impl PdfSession {
     pub fn selected_path(&self, path: &str) -> Result<PathBuf, String> {
         self.authorized
             .lock()
-            .map_err(|_| "Could not access the selected PDF.")?
+            .map_err(|_| "Could not access the selected document.")?
             .get(Path::new(path))
             .cloned()
-            .ok_or("Choose a PDF with Open PDF first.".into())
+            .ok_or("Choose a file with Open PDF or EPUB first.".into())
     }
 }
 
@@ -92,8 +102,8 @@ impl PdfSession {
 pub async fn choose_pdf(session: tauri::State<'_, PdfSession>) -> Result<Option<PdfFile>, String> {
     let path = tauri::async_runtime::spawn_blocking(|| {
         rfd::FileDialog::new()
-            .set_title("Open PDF")
-            .add_filter("PDF documents", &["pdf"])
+            .set_title("Open PDF or EPUB")
+            .add_filter("PDF and EPUB documents", &["pdf", "epub"])
             .pick_file()
     })
     .await
@@ -102,7 +112,7 @@ pub async fn choose_pdf(session: tauri::State<'_, PdfSession>) -> Result<Option<
         check_file(&path)?;
         let path = path
             .canonicalize()
-            .map_err(|_| "Could not locate the selected PDF.")?;
+            .map_err(|_| "Could not locate the selected document.")?;
         session.authorize(path)
     })
     .transpose()
@@ -132,8 +142,8 @@ pub async fn read_selected_pdf(
     session: tauri::State<'_, PdfSession>,
 ) -> Result<tauri::ipc::Response, String> {
     let path = session.selected_path(&path)?;
-    let bytes = tauri::async_runtime::spawn_blocking(move || read_pdf_file(&path))
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_document_file(&path))
         .await
-        .map_err(|_| "Could not read the PDF.")??;
+        .map_err(|_| "Could not read the document.")??;
     Ok(tauri::ipc::Response::new(bytes))
 }

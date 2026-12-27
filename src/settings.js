@@ -10,7 +10,7 @@ export function lastPage(positions, documentId, pageCount) {
 }
 
 export function rememberPage(positions, documentId, page, details = {}) {
-  // shortcut: retain the last 100 PDFs to keep the settings file bounded.
+  // shortcut: retain the last 100 documents to keep the settings file bounded.
   return [...positions.filter(position => position.document_id !== documentId || (position.path ?? null) !== (details.path ?? null)).slice(-99), { document_id: documentId, page, ...details }];
 }
 

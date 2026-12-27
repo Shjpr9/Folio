@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>Folio — PDF reader</title>
+    <title>Folio — PDF and EPUB reader</title>
   </head>
   <body>
     <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -36,19 +36,19 @@
       <div class="toolbar-file"><svg class="icon"><use href="#i-document"/></svg><span id="filename">No document open</span></div>
       <div class="toolbar-actions">
         <button id="theme-toggle" class="icon-button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="icon"><use id="theme-icon" href="#i-moon"/></svg></button>
-        <button id="open" class="button secondary"><svg class="icon"><use href="#i-folder"/></svg>Open PDF</button>
+        <button id="open" class="button secondary"><svg class="icon"><use href="#i-folder"/></svg>Open PDF or EPUB</button>
         <button id="settings" class="icon-button" title="AI settings" aria-label="AI settings"><svg class="icon"><use href="#i-settings"/></svg></button>
       </div>
-      <input type="file" id="file" accept="application/pdf,.pdf" hidden />
+      <input type="file" id="file" accept="application/pdf,.pdf,application/epub+zip,.epub" hidden />
     </header>
 
     <main class="workspace">
-      <section class="reader" aria-label="PDF reader">
-        <nav id="pdf-tabs" class="pdf-tabs" role="tablist" aria-label="Open PDFs" hidden></nav>
-        <nav class="reader-toolbar" aria-label="Page and zoom controls">
+      <section class="reader" aria-label="Document reader">
+        <nav id="pdf-tabs" class="pdf-tabs" role="tablist" aria-label="Open documents" hidden></nav>
+        <nav id="navigation" class="reader-toolbar" aria-label="Page and zoom controls">
           <div class="control-group">
             <button id="previous" class="icon-button" title="Previous page (h or ←)" aria-label="Previous page" disabled><svg class="icon"><use href="#i-left"/></svg></button>
-            <label class="page-control"><span class="sr-only">Page number</span><input id="page-number" type="number" min="1" value="1" disabled /><span id="page-count">of —</span></label>
+            <label class="page-control"><span id="page-number-label" class="sr-only">Page number</span><input id="page-number" type="number" min="1" value="1" disabled /><span id="page-count">of —</span></label>
             <button id="next" class="icon-button" title="Next page (l or →)" aria-label="Next page" disabled><svg class="icon"><use href="#i-right"/></svg></button>
           </div>
           <span class="toolbar-divider"></span>
@@ -67,10 +67,10 @@
           <div id="empty" class="empty-state">
             <div class="empty-sheet">
               <svg class="icon" aria-hidden="true"><use href="#i-document"/></svg>
-              <h1>Open a PDF</h1>
-              <p>Read a PDF, summarize a page, or ask about a passage.</p>
+              <h1>Open a PDF or EPUB</h1>
+              <p>Read, summarize, or ask about a passage.</p>
               <button id="open-empty" class="button primary"><svg class="icon"><use href="#i-folder"/></svg>Choose file</button>
-              <p class="empty-footnote">PDFs stay on your device. AI requests send only the chosen text.</p>
+              <p class="empty-footnote">Documents stay on your device. AI requests send only the chosen text.</p>
             </div>
           </div>
           <div id="page-shell" class="page-shell" hidden><div id="page" class="pdf-page"></div></div>
@@ -81,8 +81,8 @@
           <button role="menuitem" data-context-action="ask" data-context-scope="selection"><svg class="icon"><use href="#i-chat"/></svg>Ask selection</button>
           <button role="menuitem" id="speak-context-selection"><svg class="icon"><use href="#i-speaker"/></svg>Read selection aloud</button>
           <div class="context-separator" role="separator"></div>
-          <button role="menuitem" data-context-action="summarize" data-context-scope="page"><svg class="icon"><use href="#i-summary"/></svg>Summarize current page</button>
-          <button role="menuitem" data-context-action="ask" data-context-scope="page"><svg class="icon"><use href="#i-chat"/></svg>Ask current page</button>
+          <button role="menuitem" data-context-action="summarize" data-context-scope="page"><svg class="icon"><use href="#i-summary"/></svg><span>Summarize current page</span></button>
+          <button role="menuitem" data-context-action="ask" data-context-scope="page"><svg class="icon"><use href="#i-chat"/></svg><span>Ask current page</span></button>
         </div>
       </section>
 
@@ -96,7 +96,7 @@
             </div>
             <button id="speak-selection" class="speech-selection button secondary" disabled><svg class="icon"><use href="#i-speaker"/></svg>Read selection aloud</button>
           </div>
-          <div class="action-section"><div class="scope-heading"><svg class="icon"><use href="#i-document"/></svg><h3>Current page</h3><span id="current-page-badge" class="badge">—</span></div>
+          <div class="action-section"><div class="scope-heading"><svg class="icon"><use href="#i-document"/></svg><h3 id="current-page-heading">Current page</h3><span id="current-page-badge" class="badge">—</span></div>
             <div class="action-grid">
               <button class="action-card" data-action="summarize" data-scope="page" aria-label="Summarize page" disabled><svg class="icon"><use href="#i-summary"/></svg><span>Summarize</span></button>
               <button class="action-card" data-action="ask" data-scope="page" disabled><svg class="icon"><use href="#i-chat"/></svg><span>Ask page</span></button>
@@ -145,7 +145,7 @@
         <label for="api-key">API key <span class="optional">Optional for local models</span></label><input id="api-key" name="api_key" type="password" placeholder="Your provider’s API key" autocomplete="off" />
         <label for="model">Model</label><input id="model" name="model" placeholder="Model name from your provider" />
         <label for="appearance">Appearance</label><select id="appearance" name="theme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select>
-        <label class="checkbox-setting" for="reopen-last-pdf"><input id="reopen-last-pdf" name="reopen_last_pdf" type="checkbox" checked /><span>Reopen open PDFs on startup</span></label>
+        <label class="checkbox-setting" for="reopen-last-pdf"><input id="reopen-last-pdf" name="reopen_last_pdf" type="checkbox" checked /><span>Reopen open documents on startup</span></label>
         <section class="speech-settings" aria-labelledby="speech-settings-title">
           <h3 id="speech-settings-title">Read aloud</h3>
           <p>Optional English voice · Alba. Download the native speech engine and voice separately. Reading stays on your device and works offline after setup.</p>

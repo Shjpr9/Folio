@@ -113,7 +113,7 @@ test('startup reopens the last PDF at its saved page and can be disabled', async
   await expect(page.locator('#document-status')).toContainText('Page 2 of 3');
   await expect(page.locator('.textLayer')).toContainText('A new perspective');
   await page.getByRole('button', { name: 'AI settings', exact: true }).click();
-  await page.getByLabel('Reopen open PDFs on startup').uncheck();
+  await page.getByLabel('Reopen open documents on startup').uncheck();
   await page.getByRole('button', { name: 'Use these settings' }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await page.reload();

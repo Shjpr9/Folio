@@ -1,6 +1,6 @@
 # Folio
 
-A small Rust desktop PDF reader with macOS-inspired outline icons and controls. Tauri hosts a local PDF.js reader; the Rust backend handles AI requests.
+A small Rust desktop reader for PDFs and EPUBs with macOS-inspired outline icons and controls. Tauri hosts the local reader using PDF.js for PDFs. The Rust backend handles AI requests.
 
 <img width="1920" height="1080" alt="Screenshot_01-Dec_00-49-12_13299" src="https://github.com/user-attachments/assets/9ed8f4f9-9521-42a7-ae17-d6428a9d9fad" />
 
@@ -28,7 +28,7 @@ Build a debug executable with `npm run tauri -- build --debug --no-bundle`. The 
 
 ## Releases
 
-The [build workflow](.github/workflows/build.yml) checks versions, runs JavaScript and Rust unit tests, and builds standalone executables on pushes and pull requests to `release`, and on `v*` tag pushes. Build artifacts cover Linux x86_64, Windows x86_64, and macOS Apple Silicon. Tag builds publish a GitHub Release only after all checks and builds succeed.
+The [build workflow](.github/workflows/build.yml) checks versions, runs JavaScript and Rust tests and Chrome acceptance tests, and builds standalone executables on pushes and pull requests to `release`, and on `v*` tag pushes. Build artifacts cover Linux x86_64, Windows x86_64, and macOS Apple Silicon. Tag builds publish a GitHub Release only after all checks and builds succeed.
 
 The first version is **0.1.0**, tagged **v0.1.0**. Push the release branch and its annotated tag to start the first release:
 
@@ -49,7 +49,7 @@ The workflow rejects tags that do not match the project version. Download execut
 
 ## Read and ask
 
-1. Open a local PDF with **Open PDF** or Cmd/Ctrl+O.
+1. Open a local document with **Open PDF or EPUB** or Cmd/Ctrl+O.
 2. Navigate with the page field, toolbar arrows, left/right arrow keys, or Vim-style **h** (previous page) and **l** (next page). Use **j** to scroll down and **k** to scroll up; holding a key repeats. These shortcuts stay inactive while typing or using Settings. Use the zoom or fit-width controls as needed.
 3. Open **AI settings** and enter your endpoint URL, API key, and model.
 4. Highlight PDF text, then choose **Summarize** or **Ask selection** under **Selected text**. Use **Summarize** or **Ask page** under **Current page** for the visible page.
@@ -67,13 +67,19 @@ Provider settings are saved when you click **Use these settings** and restored o
 
 Press **Ctrl+R** (**Cmd+R** on macOS), or click the half-filled circle next to the zoom controls, to toggle dark PDF recoloring. This gives pages a dark background and light text independently of the app theme, and the preference is remembered. It only changes the display: the file, selected text, and text sent to AI remain original. Images and diagram colors are also recolored; toggle it off when color accuracy matters.
 
-Opening another PDF adds a tab. Click a tab to switch documents or its faint × button to close it. The tab strip appears only when two or more PDFs are open. Opening a file that is already open switches to its existing tab.
+Opening another document adds a tab. Click a tab to switch documents or its faint × button to close it. The tab strip appears only when two or more documents are open. Opening a file that is already open switches to its existing tab.
 
-Folio restores the open tabs and active document on startup, including each PDF's page, scroll position, and zoom. Disable **Reopen open PDFs on startup** in Settings for an empty reader at launch. Existing single-PDF sessions are restored too. If a file is moved, deleted, or inaccessible, Folio shows a notice and restores the other documents.
+Folio restores the open tabs and active document on startup, including each document's page or section, scroll position, and zoom. Disable **Reopen open documents on startup** in Settings for an empty reader at launch. Existing single-PDF sessions are restored too. If a file is moved, deleted, or inaccessible, Folio shows a notice and restores the other documents.
 
-Reading positions are remembered for the 100 most recently opened PDFs, identified by a local hash of their contents, with file paths distinguishing separate copies in different tabs. Selecting a renamed file falls back to its content history. The native desktop file picker remembers the original path; the document is not copied into the app's settings.
+Reading positions are remembered for the 100 most recently opened documents, identified by a local hash of their contents, with file paths distinguishing separate copies in different tabs. Selecting a renamed file falls back to its content history. The native desktop file picker remembers the original path.
 
 The question box and each answer show their source page. Navigating after choosing **Ask** keeps that original source, even if the displayed page changes. Select **Ask page** again to ask about the new page.
+
+### Read EPUBs
+
+Folio opens unencrypted, reflowable EPUBs. Use the same navigation keys and number field to move by section. Follow links inside the book to jump to other parts of it. Headings, lists, and embedded JPEG, PNG, GIF, and WebP images use Folio's typography and theme. Zoom changes text size, and **Reset section zoom** restores the default size.
+
+Use **Summarize section** or **Ask section** to send the current section to your configured provider. Highlight a passage for selection actions or read aloud. EPUB scripts, publisher styles, and external resources are blocked. Encrypted and fixed-layout books show an import error.
 
 ## Read aloud (optional download)
 

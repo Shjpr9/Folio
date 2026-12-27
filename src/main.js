@@ -6,6 +6,7 @@ import { captureContext, captureAvailableContexts, pageText, selectionText } fro
 import { createSettingsStore, defaultSettings, documentKey, effectiveTheme, lastPage, rememberPage } from './settings.js';
 import { handleReaderKey, handleRecolorKey, handleFullscreenKey } from './keyboard.js';
 import { createSpeechPlayer } from './tts.js';
+import { openEpub } from './epub.js';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 const markdown = new MarkdownIt({ html: false }).disable('image');
@@ -13,7 +14,7 @@ const $ = id => document.getElementById(id);
 const actions = [...document.querySelectorAll('[data-action]')];
 const menuActions = [...document.querySelectorAll('[data-context-action]')];
 let menuSources = null;
-let reader = { pdf: null, documentId: '', page: 1, text: '', selection: '', scale: 1, rendering: false };
+let reader = { pageCount: 0, documentId: '', page: 1, text: '', selection: '', scale: 1, rendering: false };
 const tabs = [];
 let restoringTabs = false;
 let positionTimer;
@@ -85,7 +86,7 @@ async function readAloud(text, label) {
   await speech.play(text, label);
 }
 $('speak-selection').addEventListener('mousedown', event => event.preventDefault());
-$('speak-selection').addEventListener('click', () => readAloud(reader.selection, `Selection · Page ${reader.page}`));
+$('speak-selection').addEventListener('click', () => readAloud(reader.selection, captureContext(reader, 'selection').label));
 $('speak-answer').addEventListener('click', () => readAloud($('answer').innerText, $('answer-kind').textContent));
 $('speech-pause').addEventListener('click', () => speech.state.phase === 'paused' ? speech.resume() : speech.pause());
 $('speech-stop').addEventListener('click', () => speech.stop());
@@ -124,18 +125,18 @@ function errorAt(id, error = '') {
 }
 
 function updateControls() {
-  const ready = !!reader.pdf && !reader.rendering;
+  const ready = !!reader.pageCount && !reader.rendering;
   $('previous').disabled = !ready || reader.page <= 1;
-  $('next').disabled = !ready || reader.page >= reader.pdf.numPages;
+  $('next').disabled = !ready || reader.page >= reader.pageCount;
   $('page-number').disabled = !ready;
   $('zoom-in').disabled = !ready || reader.scale >= 2.5;
   $('zoom-out').disabled = !ready || reader.scale <= 0.35;
   $('fit').disabled = !ready;
   $('page-number').value = reader.page;
-  $('page-count').textContent = `of ${reader.pdf?.numPages ?? '—'}`;
-  $('page-number').max = reader.pdf?.numPages ?? 1;
+  $('page-count').textContent = `of ${reader.pageCount || '—'}`;
+  $('page-number').max = reader.pageCount || 1;
   $('zoom-label').textContent = `${Math.round(reader.scale * 100)}%`;
-  $('current-page-badge').textContent = reader.pdf ? `Page ${reader.page}` : '—';
+  $('current-page-badge').textContent = reader.pageCount ? `${reader.epub ? 'Section' : 'Page'} ${reader.page}` : '—';
   $('selection-badge').textContent = reader.selection ? `${reader.selection.length.toLocaleString()} characters` : 'No selection';
   $('selection-status').textContent = reader.selection ? `${reader.selection.length.toLocaleString()} characters selected` : 'Select a passage to explore it';
   for (const button of actions) {
@@ -152,11 +153,12 @@ function updateControls() {
   $('pdf-fullscreen').disabled = !readerFullscreen && !ready;
 }
 
-async function renderPage(number, scale = reader.scale, rememberZoom = false, position = null) {
-  if (!reader.pdf || !Number.isInteger(number) || number < 1 || number > reader.pdf.numPages) {
+async function renderPage(number, scale = reader.scale, rememberZoom = false, position = null, anchor = null) {
+  if (!reader.pageCount || !Number.isInteger(number) || number < 1 || number > reader.pageCount) {
     $('page-number').value = reader.page;
     return;
   }
+  if (reader.epub && rememberZoom) position = { scroll_top: $('viewport').scrollTop };
   const version = ++renderVersion;
   hideContextMenu();
   renderTask?.cancel();
@@ -167,48 +169,41 @@ async function renderPage(number, scale = reader.scale, rememberZoom = false, po
   updateControls();
   errorAt('reader-error');
   try {
-    const page = await reader.pdf.getPage(number);
-    if (version !== renderVersion) return;
-    const viewport = page.getViewport({ scale });
-    if (viewport.width > 14000 || viewport.height > 14000) throw new Error('This page is too large at this zoom. Try zooming out.');
-    const content = await page.getTextContent();
-    if (version !== renderVersion) return;
-    const surface = document.createElement('div');
-    surface.className = 'pdf-page';
-    surface.id = 'page';
-    surface.style.width = `${viewport.width}px`;
-    surface.style.height = `${viewport.height}px`;
-    surface.style.setProperty('--scale-factor', scale);
-    surface.style.setProperty('--total-scale-factor', scale);
-    const canvas = document.createElement('canvas');
-    canvas.setAttribute('aria-label', `PDF page ${number}`);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16_000_000 / (viewport.width * viewport.height)));
-    canvas.width = Math.floor(viewport.width * ratio);
-    canvas.height = Math.floor(viewport.height * ratio);
-    canvas.style.width = `${viewport.width}px`;
-    canvas.style.height = `${viewport.height}px`;
-    const layer = document.createElement('div');
-    layer.className = 'textLayer';
-    surface.append(canvas, layer);
-    renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
-    await renderTask.promise;
-    if (version !== renderVersion) return;
-    // TextLayer measures font sizes through computed styles, so attach it before rendering.
-    $('page').replaceWith(surface);
-    $('empty').hidden = true;
-    $('page-shell').hidden = false;
-    textLayer = new TextLayer({ textContentSource: content, container: layer, viewport });
-    await textLayer.render();
-    if (version !== renderVersion) return;
+    let text, target;
+    if (reader.epub) {
+      const body = reader.epub.readSection(number);
+      const { article, anchors, imagesReady } = reader.epub.renderSection(number, body, (destination, fragment) => {
+        if (!reader.rendering) renderPage(destination, reader.scale, false, null, fragment);
+      });
+      article.id = 'page';
+      article.className = 'epub-section';
+      article.style.fontSize = `${18 * scale}px`;
+      await imagesReady;
+      if (version !== renderVersion) return;
+      showPage(article);
+      text = article.innerText;
+      if (anchor) target = anchors.get(anchor);
+      if (anchor !== null && !target) target = article;
+    } else {
+      text = await renderPdfPage(number, scale, version);
+      if (version !== renderVersion) return;
+    }
     reader.page = number;
     reader.scale = scale;
-    reader.text = pageText(content);
+    reader.text = text;
     $('viewport').scrollTop = position?.scroll_top ?? 0;
     $('viewport').scrollLeft = position?.scroll_left ?? 0;
+    if (target) {
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    }
     reader.scroll_top = $('viewport').scrollTop;
     reader.scroll_left = $('viewport').scrollLeft;
-    $('document-status').textContent = reader.text.trim() ? `Page ${number} of ${reader.pdf.numPages} · Text ready` : `Page ${number} · No text layer (OCR needed)`;
-    if (rememberZoom) settings = { ...settings, zoom: scale };
+    const label = `${reader.epub ? 'Section' : 'Page'} ${number} of ${reader.pageCount}`;
+    $('document-status').textContent = reader.text.trim() ? `${label} · Text ready`
+      : reader.epub ? label : `Page ${number} · No text layer (OCR needed)`;
+    if (rememberZoom && !reader.epub) settings = { ...settings, zoom: scale };
     saveSession().catch(error => errorAt('reader-error', error));
   } catch (error) {
     if (version !== renderVersion || error.name === 'RenderingCancelledException' || error.name === 'AbortException') return;
@@ -220,6 +215,82 @@ async function renderPage(number, scale = reader.scale, rememberZoom = false, po
       updateControls();
     }
   }
+}
+
+function showPage(surface) {
+  $('page').replaceWith(surface);
+  $('empty').hidden = true;
+  $('page-shell').hidden = false;
+  $('page-shell').classList.toggle('epub-shell', Boolean(reader.epub));
+}
+
+async function renderPdfPage(number, scale, version) {
+  const page = await reader.pdf.getPage(number);
+  if (version !== renderVersion) return;
+  const viewport = page.getViewport({ scale });
+  if (viewport.width > 14000 || viewport.height > 14000) throw new Error('This page is too large at this zoom. Try zooming out.');
+  const content = await page.getTextContent();
+  if (version !== renderVersion) return;
+  const surface = document.createElement('div');
+  surface.className = 'pdf-page';
+  surface.id = 'page';
+  surface.style.width = `${viewport.width}px`;
+  surface.style.height = `${viewport.height}px`;
+  surface.style.setProperty('--scale-factor', scale);
+  surface.style.setProperty('--total-scale-factor', scale);
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-label', `PDF page ${number}`);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16_000_000 / (viewport.width * viewport.height)));
+  canvas.width = Math.floor(viewport.width * ratio);
+  canvas.height = Math.floor(viewport.height * ratio);
+  canvas.style.width = `${viewport.width}px`;
+  canvas.style.height = `${viewport.height}px`;
+  const layer = document.createElement('div');
+  layer.className = 'textLayer';
+  surface.append(canvas, layer);
+  renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
+  await renderTask.promise;
+  if (version !== renderVersion) return;
+  // TextLayer measures font sizes through computed styles, so attach it before rendering.
+  showPage(surface);
+  textLayer = new TextLayer({ textContentSource: content, container: layer, viewport });
+  await textLayer.render();
+  return pageText(content);
+}
+
+function selectionLayer() {
+  return reader.epub ? $('page') : $('page').querySelector('.textLayer');
+}
+
+function labelReader() {
+  const format = reader.epub ? 'EPUB' : 'PDF';
+  const unit = reader.epub ? 'section' : 'page';
+  const title = reader.epub ? 'Section' : 'Page';
+  $('previous').setAttribute('aria-label', `Previous ${unit}`);
+  $('previous').title = `Previous ${unit} (h or ←)`;
+  $('next').setAttribute('aria-label', `Next ${unit}`);
+  $('next').title = `Next ${unit} (l or →)`;
+  $('page-number-label').textContent = `${title} number`;
+  $('navigation').setAttribute('aria-label', `${title} and zoom controls`);
+  $('viewport').setAttribute('aria-label', `${format} ${unit}. Use j and k to scroll, h and l to change ${unit}s.`);
+  $('current-page-heading').textContent = `Current ${unit}`;
+  $('question').placeholder = `Ask about the selected text or ${unit}`;
+  $('assistant-empty').textContent = `Select text or use the current ${unit} to get a summary or ask a question.`;
+  $('pdf-context-menu').setAttribute('aria-label', `${format} AI actions`);
+  for (const button of actions.filter(button => button.dataset.scope === 'page')) {
+    const verb = button.dataset.action === 'ask' ? 'Ask' : 'Summarize';
+    button.setAttribute('aria-label', `${verb} ${unit}`);
+    button.querySelector('span').textContent = verb === 'Ask' || reader.epub ? `${verb} ${unit}` : verb;
+  }
+  for (const button of menuActions.filter(button => button.dataset.contextScope === 'page')) {
+    const verb = button.dataset.contextAction === 'ask' ? 'Ask' : 'Summarize';
+    button.querySelector('span').textContent = `${verb} current ${unit}`;
+  }
+  $('recolor-pdf').disabled = Boolean(reader.epub);
+  const fit = reader.epub ? 'Reset section zoom' : 'Fit page width';
+  $('fit').setAttribute('aria-label', fit);
+  $('fit').title = fit;
+  labelFullscreen();
 }
 
 function updateTabs() {
@@ -249,7 +320,7 @@ function updateTabs() {
 }
 
 function capturePosition() {
-  if (!reader.pdf || reader.rendering) return;
+  if (!reader.pageCount || reader.rendering) return;
   reader.scroll_top = $('viewport').scrollTop;
   reader.scroll_left = $('viewport').scrollLeft;
 }
@@ -285,6 +356,7 @@ async function activateTab(tab, cancelLoad = true) {
   $('answer').classList.remove('loading');
   errorAt('ai-error');
   reader = tab;
+  labelReader();
   $('filename').textContent = tab.name;
   updateTabs();
   // Hide the previous document until this tab finishes rendering.
@@ -307,7 +379,8 @@ async function closeTab(tab) {
       busy = false;
       renderTask?.cancel();
       textLayer?.cancel();
-      reader = { pdf: null, documentId: '', page: 1, text: '', selection: '', scale: settings.zoom ?? 1, rendering: false };
+      reader = { pageCount: 0, documentId: '', page: 1, text: '', selection: '', scale: settings.zoom ?? 1, rendering: false };
+      labelReader();
       $('filename').textContent = 'No document open';
       $('page-shell').hidden = true;
       $('empty').hidden = false;
@@ -318,45 +391,56 @@ async function closeTab(tab) {
     }
   }
   updateTabs();
-  await tab.pdf.loadingTask.destroy();
+  tab.epub?.close();
+  await tab.pdf?.loadingTask.destroy();
   saveSession().catch(error => errorAt('reader-error', error));
 }
 
 async function openFile(file, path = null) {
   if (!file) return;
   await settingsReady;
-  if (file.size > 100 * 1024 * 1024) return errorAt('reader-error', 'Please open a PDF smaller than 100 MiB.');
+  const isEpub = /\.epub$/i.test(file.name);
+  const format = isEpub ? 'EPUB' : 'PDF';
+  if (!isEpub && !/\.pdf$/i.test(file.name)) return errorAt('reader-error', 'Choose a PDF or EPUB file.');
+  if (file.size > 100 * 1024 * 1024) return errorAt('reader-error', `Please open a ${format} smaller than 100 MiB.`);
   const version = ++loadVersion;
   const previousTask = loadingTask;
   loadingTask = null;
   await previousTask?.destroy();
-  let pdf;
-  let task;
+  let pdf, epub, task;
   try {
     const data = new Uint8Array(await file.arrayBuffer());
     const documentId = await documentKey(data);
     if (version !== loadVersion) return;
     const existing = tabs.find(tab => path ? tab.path === path : !tab.path && tab.name === file.name && tab.documentId === documentId);
     if (existing) { await activateTab(existing, false); return; }
-    task = getDocument({
-      data,
-      cMapUrl: '/pdf-assets/cmaps/', cMapPacked: true,
-      standardFontDataUrl: '/pdf-assets/standard_fonts/', wasmUrl: '/pdf-assets/wasm/',
-      isEvalSupported: false,
-    });
-    loadingTask = task;
-    // shortcut: encrypted documents are rejected; add a password dialog when encrypted PDFs are needed.
-    task.onPassword = () => { task.destroy(); errorAt('reader-error', 'Password-protected PDFs are not supported yet. Open an unlocked copy.'); };
-    pdf = await task.promise;
-    if (version !== loadVersion) { await task.destroy(); return; }
+    if (isEpub) epub = openEpub(data);
+    else {
+      task = getDocument({
+        data,
+        cMapUrl: '/pdf-assets/cmaps/', cMapPacked: true,
+        standardFontDataUrl: '/pdf-assets/standard_fonts/', wasmUrl: '/pdf-assets/wasm/',
+        isEvalSupported: false,
+      });
+      loadingTask = task;
+      // shortcut: encrypted documents are rejected; add a password dialog when encrypted PDFs are needed.
+      task.onPassword = () => { task.destroy(); errorAt('reader-error', 'Password-protected PDFs are not supported yet. Open an unlocked copy.'); };
+      pdf = await task.promise;
+      if (version !== loadVersion) { await task.destroy(); return; }
+    }
     const saved = settings.reading_positions.find(position => position.document_id === documentId && (position.path ?? null) === path)
       ?? settings.reading_positions.findLast(position => position.document_id === documentId);
-    const page = lastPage(saved ? [saved] : [], saved?.document_id ?? documentId, pdf.numPages);
-    const firstPage = await pdf.getPage(page);
-    if (version !== loadVersion) { await task.destroy(); return; }
-    const width = firstPage.getViewport({ scale: 1 }).width;
-    const scale = saved?.zoom ?? settings.zoom ?? Math.max(0.35, Math.min(1.25, ($('viewport').clientWidth - 64) / width));
-    const tab = { pdf, documentId, name: file.name, path, page, scale, text: '', selection: '', rendering: false,
+    const pageCount = epub?.count ?? pdf.numPages;
+    const page = lastPage(saved ? [saved] : [], saved?.document_id ?? documentId, pageCount);
+    let defaultZoom = 1;
+    if (epub) epub.readSection(page);
+    else {
+      const firstPage = await pdf.getPage(page);
+      if (version !== loadVersion) { await task.destroy(); return; }
+      defaultZoom = fitPdf(firstPage, 1.25);
+    }
+    const scale = saved?.zoom ?? (epub ? defaultZoom : settings.zoom ?? defaultZoom);
+    const tab = { pdf, epub, pageCount, documentId, name: file.name, path, page, scale, text: '', selection: '', rendering: false,
       scroll_top: saved?.scroll_top ?? 0, scroll_left: saved?.scroll_left ?? 0 };
     tabs.push(tab);
     loadingTask = null;
@@ -364,13 +448,14 @@ async function openFile(file, path = null) {
   } catch (error) {
     if (version !== loadVersion) return;
     await task?.destroy();
-    errorAt('reader-error', error.name === 'PasswordException' ? 'Open an unlocked copy of this PDF.' : `Could not open this PDF. ${error.message || ''}`);
+    epub?.close();
+    errorAt('reader-error', error.name === 'PasswordException' ? 'Open an unlocked copy of this PDF.' : `Could not open this ${format}. ${error.message || ''}`);
   } finally {
     if (version === loadVersion) loadingTask = null;
   }
 }
 
-async function openNativePdf(restore = false) {
+async function openNativeDocument(restore = false) {
   if (nativeOpening) return;
   nativeOpening = true;
   restoringTabs = restore;
@@ -386,8 +471,8 @@ async function openNativePdf(restore = false) {
         if (existing) { await activateTab(existing); continue; }
         const bytes = await window.__TAURI__.core.invoke('read_selected_pdf', { path: file.path });
         const count = tabs.length;
-        await openFile(new File([new Uint8Array(bytes)], file.name, { type: 'application/pdf' }), file.path);
-        if (tabs.length === count) failures.push(file.name);
+        await openFile(new File([new Uint8Array(bytes)], file.name), file.path);
+        if (tabs.length === count) failures.push(`${file.name}: ${$('reader-error').textContent}`);
       } catch (error) { failures.push(`${file.name}: ${error}`); }
     }
     if (restore) {
@@ -400,12 +485,12 @@ async function openNativePdf(restore = false) {
     restoringTabs = false;
     nativeOpening = false;
     if (tabs.length) await saveSession().catch(error => failures.push(String(error)));
-    if (failures.length) errorAt('reader-error', `${restore ? 'Could not reopen PDFs' : 'Could not open PDF'}: ${failures.join('; ')}`);
+    if (failures.length) errorAt('reader-error', `${restore ? 'Could not reopen documents' : 'Could not open document'}: ${failures.join('; ')}`);
   }
 }
 
-function requestOpenPdf() {
-  if (window.__TAURI__?.core) openNativePdf();
+function requestOpenDocument() {
+  if (window.__TAURI__?.core) openNativeDocument();
   else $('file').click();
 }
 
@@ -500,20 +585,27 @@ async function runAI(action, source, question = '', popup = false) {
   }
 }
 
-for (const id of ['open', 'open-empty']) $(id).addEventListener('click', requestOpenPdf);
+for (const id of ['open', 'open-empty']) $(id).addEventListener('click', requestOpenDocument);
 $('file').addEventListener('change', event => { openFile(event.target.files[0]); event.target.value = ''; });
 $('previous').addEventListener('click', () => renderPage(reader.page - 1));
 $('next').addEventListener('click', () => renderPage(reader.page + 1));
 $('page-number').addEventListener('change', event => renderPage(Number(event.target.value)));
 $('zoom-in').addEventListener('click', () => renderPage(reader.page, Math.min(2.5, reader.scale + 0.15), true));
 $('zoom-out').addEventListener('click', () => renderPage(reader.page, Math.max(0.35, reader.scale - 0.15), true));
+function fitPdf(page, max = 2.5) {
+  return Math.max(0.35, Math.min(max, ($('viewport').clientWidth - 64) / page.getViewport({ scale: 1 }).width));
+}
+
 $('fit').addEventListener('click', async () => {
-  const page = await reader.pdf.getPage(reader.page);
-  renderPage(reader.page, Math.max(0.35, Math.min(2.5, ($('viewport').clientWidth - 64) / page.getViewport({ scale: 1 }).width)), true);
+  if (reader.epub) { renderPage(reader.page, 1, true); return; }
+  const tab = reader;
+  const page = await tab.pdf.getPage(tab.page);
+  if (reader === tab) renderPage(reader.page, fitPdf(page), true);
 });
 document.addEventListener('selectionchange', () => {
   const selection = window.getSelection();
-  const layer = $('page').querySelector('.textLayer');
+  if (reader.rendering) return;
+  const layer = selectionLayer();
   if (selection?.isCollapsed && !layer?.contains(selection.anchorNode)) return;
   reader.selection = selectionText(selection, layer);
   updateControls();
@@ -571,23 +663,28 @@ $('theme-toggle').addEventListener('click', async () => {
 });
 async function togglePdfRecolor() {
   await settingsReady;
+  if (reader.epub) return;
   try { await saveSettings({ recolor_pdf: !settings.recolor_pdf }); }
   catch (error) { errorAt('reader-error', error); }
 }
 $('recolor-pdf').addEventListener('click', togglePdfRecolor);
+function labelFullscreen() {
+  const label = `${readerFullscreen ? 'Exit ' : ''}${reader.epub ? 'EPUB' : 'PDF'} fullscreen`;
+  $('pdf-fullscreen').setAttribute('aria-label', label);
+  $('pdf-fullscreen').title = `${label} (${readerFullscreen ? 'Esc / ' : ''}F11)`;
+}
+
 function applyFullscreen(fullscreen) {
   hideContextMenu();
   readerFullscreen = fullscreen;
   document.documentElement.dataset.readerFullscreen = String(fullscreen);
-  const label = fullscreen ? 'Exit PDF fullscreen' : 'PDF fullscreen';
-  $('pdf-fullscreen').setAttribute('aria-label', label);
   $('pdf-fullscreen').setAttribute('aria-pressed', String(fullscreen));
-  $('pdf-fullscreen').title = fullscreen ? 'Exit PDF fullscreen (Esc / F11)' : 'PDF fullscreen (F11)';
   $('fullscreen-icon').setAttribute('href', fullscreen ? '#i-collapse' : '#i-expand');
+  labelFullscreen();
   updateControls();
 }
 async function setReaderFullscreen(fullscreen) {
-  if (fullscreenChanging || (fullscreen && (!reader.pdf || reader.rendering))) return;
+  if (fullscreenChanging || (fullscreen && (!reader.pageCount || reader.rendering))) return;
   fullscreenChanging = true;
   try {
     if (desktopWindow) await desktopWindow.setFullscreen(fullscreen);
@@ -614,7 +711,7 @@ $('copy').addEventListener('click', async () => {
 });
 function showAnswerPopup(includeQuestion = false) {
   errorAt('expanded-error');
-  $('answer-dialog-title').textContent = includeQuestion ? 'Ask about PDF' : 'AI response';
+  $('answer-dialog-title').textContent = includeQuestion ? `Ask about ${reader.epub ? 'EPUB' : 'PDF'}` : 'AI response';
   if (includeQuestion) $('expanded-content').prepend($('question-form'));
   $('expanded-content').append($('ai-error'), $('answer-card'));
   $('answer-dialog').append($('speech-player'));
@@ -641,10 +738,10 @@ $('speak-context-selection').addEventListener('click', () => {
   if (source) readAloud(source.text, source.label);
 });
 $('viewport').addEventListener('contextmenu', event => {
-  if (!readerFullscreen || !reader.pdf) return;
+  if (!readerFullscreen || !reader.pageCount) return;
   event.preventDefault();
   if (reader.rendering) return;
-  menuSources = captureAvailableContexts({ ...reader, selection: selectionText(window.getSelection(), $('page').querySelector('.textLayer')) });
+  menuSources = captureAvailableContexts({ ...reader, selection: selectionText(window.getSelection(), selectionLayer()) });
   const menu = $('pdf-context-menu');
   menu.hidden = false;
   updateControls();
@@ -694,9 +791,9 @@ document.addEventListener('keydown', event => {
   }
   if (handleFullscreenKey(event, readerFullscreen, setReaderFullscreen, !!document.querySelector('dialog[open]'))) return;
   if (handleRecolorKey(event, togglePdfRecolor)) return;
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') { event.preventDefault(); requestOpenPdf(); }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') { event.preventDefault(); requestOpenDocument(); }
   const answerOpen = $('answer-dialog').open;
-  if (!answerOpen && (!reader.pdf || reader.rendering)) return;
+  if (!answerOpen && (!reader.pageCount || reader.rendering)) return;
   handleReaderKey(event, answerOpen ? $('expanded-content') : $('viewport'), direction => {
     if (!answerOpen) renderPage(reader.page + direction);
   });
@@ -704,7 +801,7 @@ document.addEventListener('keydown', event => {
 applySettings();
 const settingsReady = restoreSettings();
 settingsReady.then(() => {
-  if (window.__TAURI__?.core && settings.reopen_last_pdf && (settings.open_pdf_paths?.length || (settings.open_pdf_paths === null && settings.last_pdf_path))) openNativePdf(true);
+  if (window.__TAURI__?.core && settings.reopen_last_pdf && (settings.open_pdf_paths?.length || (settings.open_pdf_paths === null && settings.last_pdf_path))) openNativeDocument(true);
 });
 
 $('pdf-tabs').addEventListener('keydown', event => {
@@ -719,7 +816,7 @@ $('pdf-tabs').addEventListener('keydown', event => {
   $('pdf-tabs').querySelector('[aria-selected="true"]').focus();
 });
 $('viewport').addEventListener('scroll', () => {
-  if (!reader.pdf || reader.rendering) return;
+  if (!reader.pageCount || reader.rendering) return;
   capturePosition();
   clearTimeout(positionTimer);
   positionTimer = setTimeout(() => saveSession().catch(error => errorAt('reader-error', error)), 200);

@@ -148,6 +148,20 @@ button:disabled { cursor: default; opacity: .56; }
 .pdf-page canvas { display: block; }
 .pdf-page .textLayer { z-index: 1; }
 .pdf-page .textLayer ::selection { background: #739ce766; }
+.epub-shell { width: 100%; padding: clamp(12px, 4vw, 32px); }
+.epub-section {
+  width: min(100%, 74ch);
+  min-width: 0;
+  padding: clamp(16px, 4vw, 40px);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--border);
+  font-family: var(--serif);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.epub-section img { max-width: 100%; height: auto; vertical-align: middle; }
+.epub-section a[href] { color: var(--accent); }
+.epub-section pre { white-space: pre-wrap; }
 
 .reader-footer {
   display: flex;

@@ -66,7 +66,7 @@ impl Settings {
             .chain(self.open_pdf_paths.iter().flatten())
             .any(|path| path.len() > 32768 || !Path::new(path).is_absolute())
         {
-            return Err("PDF paths must be absolute local paths.".into());
+            return Err("Document paths must be absolute local paths.".into());
         }
         if self.reading_positions.len() > 100
             || self.reading_positions.iter().any(|position| {
@@ -201,7 +201,7 @@ pub fn save_settings(
         let authorized = session
             .authorized
             .lock()
-            .map_err(|_| "Could not access open PDFs.")?;
+            .map_err(|_| "Could not access open documents.")?;
         let saved = load(&directory).ok();
         let saved_paths = saved
             .as_ref()
@@ -214,14 +214,14 @@ pub fn save_settings(
                     .and_then(|settings| settings.last_pdf_path.as_ref())
                     != Some(path)
         }) {
-            return Err("Choose a PDF with Open PDF before saving its path.".into());
+            return Err("Choose a file with Open PDF or EPUB before saving its path.".into());
         }
         if settings
             .active_pdf_path
             .as_ref()
             .is_some_and(|path| !paths.contains(path))
         {
-            return Err("The active PDF must be an open tab.".into());
+            return Err("The active document must be an open tab.".into());
         }
         settings.last_pdf_path = settings.active_pdf_path.clone();
     } else {

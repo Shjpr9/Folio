@@ -1,4 +1,4 @@
-use folio::pdf::{read_pdf_file, startup_paths};
+use folio::pdf::{read_document_file, startup_paths};
 use folio::settings::{save, Settings};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,7 +31,7 @@ fn fixture() -> PathBuf {
 #[test]
 fn reads_a_real_pdf_without_changing_it() {
     let path = fixture();
-    let bytes = read_pdf_file(&path).unwrap();
+    let bytes = read_document_file(&path).unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
     assert_eq!(bytes, std::fs::read(path).unwrap());
 }
@@ -39,16 +39,16 @@ fn reads_a_real_pdf_without_changing_it() {
 #[test]
 fn rejects_missing_non_pdf_and_oversized_files() {
     let directory = Directory::new();
-    assert!(read_pdf_file(&directory.0.join("missing.pdf")).is_err());
-    assert!(read_pdf_file(&directory.0).is_err());
+    assert!(read_document_file(&directory.0.join("missing.pdf")).is_err());
+    assert!(read_document_file(&directory.0).is_err());
     let path = directory.0.join("invalid.pdf");
     std::fs::write(&path, "not a PDF").unwrap();
-    assert!(read_pdf_file(&path).unwrap_err().contains("not a PDF"));
+    assert!(read_document_file(&path).unwrap_err().contains("not a PDF"));
     std::fs::File::create(&path)
         .unwrap()
         .set_len(100 * 1024 * 1024 + 1)
         .unwrap();
-    assert!(read_pdf_file(&path).unwrap_err().contains("100 MiB"));
+    assert!(read_document_file(&path).unwrap_err().contains("100 MiB"));
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn missing_startup_pdf_reports_a_notice_without_damaging_settings() {
     settings.last_pdf_path = Some(directory.0.join("missing.pdf").to_str().unwrap().into());
     settings.api_key = "test-key".into();
     save(&directory.0, &settings).unwrap();
-    assert!(read_pdf_file(&startup_paths(&directory.0).unwrap()[0])
+    assert!(read_document_file(&startup_paths(&directory.0).unwrap()[0])
         .unwrap_err()
         .contains("missing or inaccessible"));
     assert_eq!(
@@ -112,4 +112,35 @@ fn session_reads_only_paths_authorized_by_the_native_picker_or_restore() {
     session.authorize(path.clone()).unwrap();
     assert_eq!(session.selected_path(path.to_str().unwrap()).unwrap(), path);
     assert!(session.selected_path("/tmp/unselected.pdf").is_err());
+}
+
+#[test]
+fn only_reads_a_selected_epub_and_preserves_its_bytes() {
+    use folio::pdf::PdfSession;
+    let path = fixture().with_file_name("field-notes.epub");
+    let session = PdfSession::default();
+    let path_text = path.to_str().unwrap();
+    assert!(session.selected_path(path_text).is_err());
+    session.authorize(path.clone()).unwrap();
+    let selected = session.selected_path(path_text).unwrap();
+    assert_eq!(
+        read_document_file(&selected).unwrap(),
+        std::fs::read(path).unwrap()
+    );
+    assert!(session.selected_path(fixture().to_str().unwrap()).is_err());
+}
+
+#[test]
+fn rejects_fake_and_oversized_epubs() {
+    let directory = Directory::new();
+    let path = directory.0.join("invalid.EPUB");
+    std::fs::write(&path, b"not a zip").unwrap();
+    assert!(read_document_file(&path)
+        .unwrap_err()
+        .contains("not an EPUB"));
+    std::fs::File::create(&path)
+        .unwrap()
+        .set_len(100 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(read_document_file(&path).unwrap_err().contains("100 MiB"));
 }

@@ -12,9 +12,9 @@ export function selectionText(selection, layer) {
 export function captureContext(reader, scope) {
   const text = (scope === 'selection' ? reader.selection : reader.text).trim();
   if (!text) throw new Error(scope === 'selection'
-    ? 'Select text on the PDF first.'
-    : 'This page has no extractable text. Image-only pages need OCR.');
-  return { text, label: `${scope === 'selection' ? 'Selection · ' : ''}Page ${reader.page}` };
+    ? reader.epub ? 'Select text in the EPUB first.' : 'Select text on the PDF first.'
+    : reader.epub ? 'This section has no extractable text.' : 'This page has no extractable text. Image-only pages need OCR.');
+  return { text, label: `${scope === 'selection' ? 'Selection · ' : ''}${reader.epub ? 'Section' : 'Page'} ${reader.page}` };
 }
 
 export function captureAvailableContexts(reader) {

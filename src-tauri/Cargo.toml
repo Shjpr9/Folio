@@ -1,8 +1,8 @@
 [package]
 name = "folio"
-version = "1.0.5"
+version = "1.1.0"
 edition = "2021"
-description = "A local PDF reader with contextual AI"
+description = "A local PDF and EPUB reader with contextual AI"
 
 [features]
 default = ["desktop"]

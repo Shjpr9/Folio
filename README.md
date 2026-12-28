@@ -2,7 +2,7 @@
 
 A small Rust desktop reader for PDFs and EPUBs with macOS-inspired outline icons and controls. Tauri hosts the local reader using PDF.js for PDFs. The Rust backend handles AI requests.
 
-<img width="1920" height="1080" alt="Screenshot_01-Dec_00-49-12_13299" src="https://github.com/user-attachments/assets/9ed8f4f9-9521-42a7-ae17-d6428a9d9fad" />
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/b0ffd70e-2a49-4c2e-be5f-b9b9cbccd725" />
 
 ## Run
 

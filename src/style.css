@@ -72,7 +72,7 @@ button:disabled { cursor: default; opacity: .56; }
   text-decoration: none;
   font: 24px var(--serif);
 }
-.brand .icon { color: var(--accent); }
+.brand img { clip-path: inset(1% round 25%); }
 .toolbar-file { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--muted); }
 .toolbar-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar-actions { display: flex; justify-content: end; align-items: center; gap: 8px; }

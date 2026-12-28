@@ -6,6 +6,8 @@ Start at the file picker in `index.html`. In `src/main.js`, follow `openFile` th
 For EPUB, follow the same picker and tab flow into `src/epub.js`. It owns archive limits, spine order, safe XHTML rendering and archive-local links and images. Build reader elements with an allowlist and keep EPUB markup out of the application DOM. The existing `page` and PDF-named session keys store section numbers and mixed document paths for backward compatibility. Keep EPUB coverage in `tests/epub.spec.js` and native file checks in `src-tauri/tests/pdf.rs`.
 
 ## UI
+Generate desktop icons with `npm run tauri -- icon path/to/source.png -o /tmp/folio-icons` and copy icon.png, icon.ico and icon.icns to `src-tauri/icons/`. The toolbar and favicon in `index.html` share the desktop PNG. The toolbar clips the artwork’s opaque corners in `src/style.css`. Check the clip when replacing the artwork. Releases use unbundled binaries.
+
 Follow the reader toolbar in `index.html` and `src/style.css`. Reuse theme variables, system typography, control spacing, narrow layouts, focus and disabled states. Keep accessible button names and route keyboard navigation through `src/keyboard.js`.
 
 Use the existing reader controls for EPUB sections. Keep the page and section labels in sync with the active tab and use the themed, reflowable article for EPUB text.

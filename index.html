@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/src-tauri/icons/icon.png" />
     <title>Folio — PDF and EPUB reader</title>
   </head>
   <body>
@@ -24,7 +25,6 @@
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4"/></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7"/></symbol>
       <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M20 4l-7 7 M13 5v6h6 M4 20l7-7 M5 13h6v6"/></symbol>
-      <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5C8 2 4 3 2 4v15c3-2 7-2 10 0 3-2 7-2 10 0V4c-2-1-6-2-10 1Z M12 5v14"/></symbol>
       <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 4v16 M20 4v16 M7 12h10 m-7-3-3 3 3 3 m4-6 3 3-3 3"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5"/></symbol>
@@ -33,7 +33,7 @@
     </defs></svg>
 
     <header class="toolbar">
-      <a class="brand" href="#" aria-label="Folio home"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Folio</a>
+      <a class="brand" href="#" aria-label="Folio home"><img src="/src-tauri/icons/icon.png" width="24" height="24" alt="" />Folio</a>
       <div class="toolbar-file"><svg class="icon"><use href="#i-document"/></svg><span id="filename">No document open</span></div>
       <div class="toolbar-actions">
         <button id="theme-toggle" class="icon-button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="icon"><use id="theme-icon" href="#i-moon"/></svg></button>

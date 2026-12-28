@@ -5,6 +5,24 @@ import { createHash } from 'node:crypto';
 
 const fixture = fileURLToPath(new URL('./fixtures/reading.pdf', import.meta.url));
 
+test('Folio home and the browser tab show the desktop icon', async ({ page }) => {
+  await page.goto('/');
+  const icon = page.getByRole('link', { name: 'Folio home' }).locator('img');
+  await expect(icon).toBeVisible();
+  await icon.evaluate(image => image.decode());
+  const url = await page.locator('link[rel="icon"]').evaluate(link => link.href);
+  expect(await icon.evaluate(image => image.currentSrc)).toBe(url);
+  expect(await (await page.request.get(url)).body()).toEqual(
+    readFileSync(new URL('../src-tauri/icons/icon.png', import.meta.url))
+  );
+});
+
+test('the toolbar icon clips the artwork’s white corners', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Folio home' }).locator('img'))
+    .toHaveCSS('clip-path', 'inset(1% round 25%)');
+});
+
 async function openPDF(page) {
   await page.goto('/');
   await page.locator('#file').setInputFiles(fixture);

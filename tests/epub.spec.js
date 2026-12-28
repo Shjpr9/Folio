@@ -43,6 +43,18 @@ test('an EPUB opens offline and supports section links, images, zoom, keyboard a
   expect(requests).toEqual([]);
 });
 
+test('Select All selects the complete current EPUB section', async ({ page }) => {
+  await page.goto('/');
+  await selectFile(page, fixture);
+  await expect(status(page)).toContainText('Section 1 of 3');
+  await page.getByRole('button', { name: 'Next section' }).click();
+  await expect(status(page)).toContainText('Section 2 of 3');
+  const section = reader(page).getByRole('article');
+  const normalize = text => text.replace(/\s+/g, ' ').trim();
+  await reader(page).press('Control+a');
+  expect(normalize(await page.evaluate(() => getSelection().toString()))).toBe(normalize(await section.innerText()));
+});
+
 test('EPUB fit width fills the reader at the current text zoom and follows window resizing', async ({ page }) => {
   await page.goto('/');
   await selectFile(page, fixture);

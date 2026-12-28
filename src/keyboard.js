@@ -87,10 +87,17 @@ export function createKeyboardScroll(reducedMotion) {
   };
 }
 
-export function handleReaderKey(event, scroll, changePage) {
-  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+export function handleReaderKey(event, scroll, changePage, selectPage) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey
     || event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
   const dialog = event.target.closest('dialog');
+  if (event.ctrlKey || event.metaKey) {
+    if (!dialog && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      selectPage();
+    }
+    return;
+  }
   if (dialog && (dialog.id !== 'answer-dialog' || (event.key !== 'j' && event.key !== 'k'))) return;
 
   if (event.key === 'j' || event.key === 'k') {

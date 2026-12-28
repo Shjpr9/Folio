@@ -15,6 +15,10 @@ Keep EPUB width and text zoom independent. Fit width uses the available reading 
 
 J/K scrolling lives in `src/keyboard.js`. Route the shortcut to the active reader or expanded answer, and stop scrolling when the surface changes. Keep taps at 24 pixels and drive held-key acceleration from elapsed time so keyboard repeat settings do not affect speed. Check tap distance, held-key acceleration and release, and reduced motion in `tests/reader.spec.js`.
 
+Ctrl+A and Cmd+A use the current selection layer in `src/main.js` so selection actions receive text from only the visible page or section. Preserve native Select All in form controls and dialogs. Verify in `tests/reader.spec.js` and `tests/epub.spec.js`.
+Prevent secondary-button mousedown inside the reader from clearing active reader text before the context menu captures it. Verify with a real right-click in `tests/reader.spec.js`.
+Use the pressed position as the anchor for a PDF text drag. Resolve gaps from the rendered PDF.js text runs or the last valid pointer position. WebKitGTK can move its native selection to the start of the page on leaving a run or after mouseup, so apply the resolved range again on the next frame after release. Verify the starting word and selected text before and after release in `tests/reader.spec.js`.
+
 Selection AI actions share `captureContext` and the desktop `complete` command. Add actions to both the sidebar and fullscreen context menu as appropriate. Translate sends the selected text and its surrounding sentence as separate fields and uses the saved `translation_language` preference. Extract the sentence from the DOM range in `src/context.js` so repeated words use the correct occurrence. If an English selection comes back unchanged, check the Translate prompt and echo handling in `src-tauri/src/ai.rs`. Keep request coverage in `src-tauri/tests/ai.rs` and verify both result surfaces in `tests/reader.spec.js`. Keep the provider settings button available in the assistant footer and verify its visibility in `tests/reader.spec.js`.
 
 ## Verification and releases

@@ -253,6 +253,137 @@ test('renders PDF, navigates, zooms, and disables AI on a page without text', as
   await page.screenshot({ path: 'test-results/reader-blank.png' });
 });
 
+test('Select All stays on the current PDF page and respects focused text fields', async ({ page }) => {
+  await openPDF(page);
+  const selected = () => page.evaluate(() => getSelection().toString().replace(/\s+/g, ' ').trim());
+  await page.locator('#viewport').press('Control+a');
+  await expect.poll(selected).toBe('The quiet art of paying attention Reading slowly helps us notice important details. A thoughtful question can change how we understand a page.');
+  await expect(page.locator('#selection-badge')).not.toHaveText('No selection');
+
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.locator('.textLayer')).toContainText('A new perspective');
+  await page.locator('#viewport').press('Meta+a');
+  await expect.poll(selected).toBe('A new perspective This second page is about curiosity and careful questions. Ask what the evidence supports before drawing conclusions.');
+
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.locator('#document-status')).toContainText('OCR needed');
+  await page.locator('#viewport').press('Control+a');
+  await expect.poll(selected).toBe('');
+
+  await page.getByRole('button', { name: 'AI settings', exact: true }).click();
+  const endpoint = page.getByLabel('Endpoint URL');
+  await endpoint.fill('https://example.com/v1');
+  await endpoint.press('Control+a');
+  await endpoint.press('Backspace');
+  await expect(endpoint).toHaveValue('');
+});
+
+test('dragging into whitespace after a PDF paragraph keeps its text selected before and after release', async ({ page }) => {
+  await openPDF(page);
+  await page.getByRole('button', { name: 'PDF fullscreen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Exit PDF fullscreen' })).toBeVisible();
+  const paragraph = page.locator('.textLayer span').getByText('Reading slowly helps us notice important details.', { exact: true });
+  const line = await paragraph.boundingBox();
+  const paper = await page.locator('#page').boundingBox();
+  const y = line.y + line.height / 2;
+  for (const [x, endY, steps] of [
+    [line.x + line.width + 24, y, 12],
+    [paper.x + paper.width + 12, y, 1],
+    [line.x + line.width + 24, line.y + line.height + 5, 12],
+  ]) {
+    await page.mouse.move(line.x + 1, y);
+    await page.mouse.down();
+    if (steps === 1) {
+      // Reproduce a WebView dropping its native selection on the move into the gutter.
+      await page.evaluate(() => {
+        document.addEventListener('mousemove', () => getSelection().removeAllRanges(), { capture: true, once: true });
+      });
+    }
+    await page.mouse.move(x, endY, { steps });
+    await expect.poll(() => page.evaluate(() => getSelection().toString().trim()))
+      .toBe('Reading slowly helps us notice important details.');
+    await page.mouse.up();
+
+    await expect.poll(() => page.evaluate(() => getSelection().toString().trim()), { message: `selection at ${x}, ${endY}` })
+      .toBe('Reading slowly helps us notice important details.');
+    await expect(page.locator('#selection-badge')).not.toHaveText('No selection');
+  }
+  await page.mouse.click(line.x + line.width / 2, y);
+  await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe('');
+});
+
+test('a PDF selection stays anchored to its starting word when the pointer leaves the text', async ({ page }) => {
+  await openPDF(page);
+  const paragraph = page.locator('.textLayer span').getByText('Reading slowly helps us notice important details.', { exact: true });
+  const point = await paragraph.evaluate(element => {
+    const text = element.firstChild;
+    const start = text.data.indexOf('notice');
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + 1);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 0.5, y: (rect.top + rect.bottom) / 2 };
+  });
+  const line = await paragraph.boundingBox();
+  const selected = () => page.evaluate(() => getSelection().toString().trim());
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width - 1, point.y, { steps: 8 });
+  await expect.poll(selected).toMatch(/^notice important detail/);
+
+  // Model a WebView moving the DOM selection to the start of the page on leaving a text run.
+  await paragraph.evaluate(element => {
+    const first = document.querySelector('.textLayer span[role="presentation"]').firstChild;
+    document.addEventListener('mousemove', () => {
+      getSelection().setBaseAndExtent(first, 0, element.firstChild, element.firstChild.length);
+    }, { capture: true, once: true });
+  });
+  await page.mouse.move(line.x + line.width + 24, point.y);
+  await expect.poll(selected).toBe('notice important details.');
+  await page.mouse.move(line.x + line.width + 24, line.y + line.height * 2);
+  await expect.poll(selected).toBe('notice important details.');
+  await paragraph.evaluate(element => {
+    const first = document.querySelector('.textLayer span[role="presentation"]').firstChild;
+    document.addEventListener('mouseup', () => {
+      getSelection().setBaseAndExtent(first, 0, element.firstChild, element.firstChild.length);
+    }, { once: true });
+  });
+  await page.mouse.up();
+  await expect.poll(selected).toBe('notice important details.');
+});
+
+test('dragging from whitespace before a PDF line selects from the first word', async ({ page }) => {
+  await openPDF(page);
+  const paragraph = page.locator('.textLayer span').getByText('Reading slowly helps us notice important details.', { exact: true });
+  const line = await paragraph.boundingBox();
+  const y = line.y + line.height / 2;
+  const selected = () => page.evaluate(() => getSelection().toString().trim());
+
+  await page.mouse.move(line.x - 24, y);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width / 2, y, { steps: 12 });
+  await expect.poll(selected).toMatch(/^Reading slowly helps us/);
+  await page.mouse.move(line.x + line.width + 24, y, { steps: 12 });
+  await expect.poll(selected).toBe('Reading slowly helps us notice important details.');
+  await page.mouse.move(line.x + line.width / 2, y, { steps: 12 });
+  await expect.poll(selected).toMatch(/^Reading slowly helps us(?!.*details)/);
+  await page.mouse.move(line.x + line.width + 24, y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(selected).toBe('Reading slowly helps us notice important details.');
+});
+
+test('right-click outside selected PDF text preserves it for the fullscreen menu', async ({ page }) => {
+  await openPDF(page);
+  await page.keyboard.press('F11');
+  await page.locator('#viewport').press('Control+a');
+  const selected = await page.evaluate(() => getSelection().toString());
+  expect(selected).toContain('The quiet art');
+  await page.locator('#viewport').click({ button: 'right', position: { x: 10, y: 10 } });
+  await expect(page.getByRole('menuitem', { name: 'Summarize selection' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Summarize selection' })).toBeEnabled();
+  expect(await page.evaluate(() => getSelection().toString())).toBe(selected);
+});
+
 test('all four AI actions send only their chosen context', async ({ page }) => {
   await openPDF(page);
   await configure(page);

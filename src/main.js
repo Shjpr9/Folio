@@ -783,6 +783,94 @@ $('speak-context-selection').addEventListener('click', () => {
   hideContextMenu();
   if (source) readAloud(source.text, source.label);
 });
+let pdfDragStart;
+function pdfCaret(x, y, span) {
+  const caret = document.caretPositionFromPoint?.(x, y);
+  const range = caret ? null : document.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? range?.startContainer;
+  if (node?.nodeType === Node.TEXT_NODE && span.contains(node)) {
+    return { node, offset: caret?.offset ?? range.startOffset };
+  }
+}
+
+$('viewport').addEventListener('mousedown', event => {
+  const layer = selectionLayer();
+  if (event.button === 2 && selectionText(window.getSelection(), layer)) event.preventDefault();
+  if (event.button !== 0) return;
+  pdfDragStart = null;
+  if (reader.epub || reader.rendering || !layer) return;
+  const x = event.clientX;
+  const y = event.clientY;
+  const span = event.target.closest('.textLayer span[role="presentation"]');
+  const origin = span ? pdfCaret(x, y, span) : pdfTextEdge(x, y);
+  if (!origin) return;
+  const selection = window.getSelection();
+  const anchor = event.shiftKey && layer.contains(selection?.anchorNode)
+    ? { node: selection.anchorNode, offset: selection.anchorOffset } : origin;
+  pdfDragStart = { anchor, focus: origin, x, y, managed: !span, multiClick: event.detail > 1 && !event.shiftKey };
+});
+function pdfTextEdge(x, y) {
+  // PDF.js positions each text run separately, so blank space has no native line endpoint.
+  let endpoint, bestDistance = Infinity;
+  for (const span of textLayer?.textDivs ?? []) {
+    const node = span.firstChild;
+    if (!node?.data?.trim()) continue;
+    const { left, right, top, bottom, height, width } = span.getBoundingClientRect();
+    const verticalGap = Math.max(top - y, y - bottom, 0);
+    if (!width || verticalGap > height / 2) continue;
+    if (!verticalGap && x >= left && x <= right) return;
+    const distance = Math.hypot(Math.max(left - x, x - right, 0), verticalGap);
+    if (distance >= bestDistance) continue;
+    bestDistance = distance;
+    endpoint = { node, offset: (x > (left + right) / 2) !== (span.dir === 'rtl') ? node.length : 0 };
+  }
+  return endpoint;
+}
+
+function extendPdfDrag(event, start) {
+  const layer = selectionLayer();
+  if (!start || reader.epub || reader.rendering || !$('viewport').contains(event.target)
+    || !layer?.contains(start.anchor.node) || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) return;
+
+  const span = event.target.closest('.textLayer span[role="presentation"]');
+  const endpoint = span ? pdfCaret(event.clientX, event.clientY, span) : pdfTextEdge(event.clientX, event.clientY);
+  if (span && !start.managed) {
+    if (endpoint) start.focus = endpoint;
+    const selection = window.getSelection();
+    if (start.multiClick && selection?.anchorNode === start.anchor.node && !selection.isCollapsed) {
+      start.anchor.offset = selection.anchorOffset;
+    }
+    return;
+  }
+  if (endpoint) start.focus = endpoint;
+  start.managed = true;
+  event.preventDefault();
+  showPdfDragSelection(start);
+}
+
+function showPdfDragSelection({ anchor, focus }) {
+  const selection = window.getSelection();
+  if (!selection) return;
+  if (selection.anchorNode !== anchor.node || selection.anchorOffset !== anchor.offset
+    || selection.focusNode !== focus.node || selection.focusOffset !== focus.offset) {
+    selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+  }
+}
+$('viewport').addEventListener('mousemove', event => {
+  if (pdfDragStart && (event.buttons & 1)) extendPdfDrag(event, pdfDragStart);
+});
+document.addEventListener('mouseup', event => {
+  if (event.button !== 0) return;
+  const start = pdfDragStart;
+  extendPdfDrag(event, start);
+  if (start?.managed && (start.anchor.node !== start.focus.node || start.anchor.offset !== start.focus.offset)) {
+    // WebKit can reset the native drag range after dispatching mouseup.
+    requestAnimationFrame(() => {
+      if (!pdfDragStart && !reader.rendering && selectionLayer()?.contains(start.anchor.node)) showPdfDragSelection(start);
+    });
+  }
+  pdfDragStart = null;
+});
 $('viewport').addEventListener('contextmenu', event => {
   if (!readerFullscreen || !reader.pageCount) return;
   event.preventDefault();
@@ -850,6 +938,9 @@ document.addEventListener('keydown', event => {
     keyboardScroll.press(answerOpen ? $('expanded-content') : $('viewport'), direction, repeat);
   }, direction => {
     if (!answerOpen) renderPage(reader.page + direction);
+  }, () => {
+    const layer = selectionLayer();
+    if (layer && reader.text.trim()) window.getSelection()?.selectAllChildren(layer);
   });
 });
 document.addEventListener('keyup', event => keyboardScroll.release(event.key));

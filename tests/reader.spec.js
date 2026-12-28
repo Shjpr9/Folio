@@ -30,6 +30,21 @@ async function openPDF(page) {
   await expect(page.locator('.textLayer')).toContainText('The quiet art');
 }
 
+test('loads PDF.js on demand and renders selectable text on the first PDF', async ({ page }) => {
+  const isPdfLibrary = request => /\/(?:pdf\.mjs|pdf-[\w-]+\.js|pdfjs-dist_legacy_build_pdf__mjs\.js)$/.test(new URL(request.url()).pathname);
+  const pdfRequests = [];
+  page.on('request', request => { if (isPdfLibrary(request)) pdfRequests.push(request.url()); });
+
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Choose file' })).toBeVisible();
+  expect(pdfRequests).toEqual([]);
+
+  await page.locator('#file').setInputFiles(fixture);
+  await expect(page.locator('#document-status')).toContainText('Page 1 of 3');
+  await expect(page.locator('.textLayer')).toContainText('The quiet art');
+  expect(pdfRequests).toHaveLength(1);
+});
+
 async function configure(page) {
   await page.getByRole('button', { name: 'AI settings', exact: true }).click();
   await page.getByLabel('Endpoint URL').fill('https://example.com/v1');

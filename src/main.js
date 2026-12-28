@@ -1,6 +1,5 @@
 import './style.css';
 import MarkdownIt from 'markdown-it';
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { captureContext, captureAvailableContexts, pageText, selectionSentence, selectionText } from './context.js';
 import { createSettingsStore, defaultSettings, documentKey, effectiveTheme, lastPage, rememberPage } from './settings.js';
@@ -8,7 +7,6 @@ import { createKeyboardScroll, handleReaderKey, handleRecolorKey, handleFullscre
 import { createSpeechPlayer } from './tts.js';
 import { openEpub } from './epub.js';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
 const markdown = new MarkdownIt({ html: false }).disable('image');
 const $ = id => document.getElementById(id);
 const actions = [...document.querySelectorAll('[data-action]')];
@@ -228,6 +226,8 @@ function showPage(surface) {
 }
 
 async function renderPdfPage(number, scale, version) {
+  const { TextLayer } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  if (version !== renderVersion) return;
   const page = await reader.pdf.getPage(number);
   if (version !== renderVersion) return;
   const viewport = page.getViewport({ scale });
@@ -428,6 +428,9 @@ async function openFile(file, path = null) {
     if (existing) { await activateTab(existing, false); return; }
     if (isEpub) epub = openEpub(data);
     else {
+      const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      if (version !== loadVersion) return;
+      GlobalWorkerOptions.workerSrc = workerUrl;
       task = getDocument({
         data,
         cMapUrl: '/pdf-assets/cmaps/', cMapPacked: true,

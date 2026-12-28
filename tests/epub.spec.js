@@ -101,14 +101,14 @@ test('native EPUB and PDF tabs retain separate positions and restore the active 
       setFullscreen: async value => { fullscreen = value; },
       onResized: async () => () => {},
     }) }, core: { invoke: async (command, args) => {
-      if (command === 'load_settings') return JSON.parse(sessionStorage.getItem('settings') ?? '{"endpoint_url":"https://example.com/v1","model":"test-model"}');
+      if (command === 'load_settings') return JSON.parse(sessionStorage.getItem('settings') ?? '{"endpoint_url":"https://example.com/v1","model":"test-model","speech_voice":"alba"}');
       if (command === 'save_settings') { sessionStorage.setItem('settings', JSON.stringify(args.settings)); return; }
       if (command === 'choose_pdf') return documents[next++];
       if (command === 'restore_pdf') {
         return JSON.parse(sessionStorage.getItem('settings')).open_pdf_paths.map(path => documents.find(file => file.path === path));
       }
       if (command === 'read_selected_pdf') return new Uint8Array(files.find(file => args.path.endsWith('/' + file.name)).bytes).buffer;
-      if (command === 'tts_status') return { installed: true, supported: true, phase: 'idle', downloaded: 0, total: 0 };
+      if (command === 'tts_status') return { installed: true, supported: true, phase: 'idle', downloaded: 0, total: 0, voices: [{ id: 'alba', size: 6244152, installed: true }] };
       if (command === 'tts_begin') return 1;
       if (command === 'tts_stop') return;
       window.calls.push({ command, ...args });

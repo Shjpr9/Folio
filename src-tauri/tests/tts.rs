@@ -219,6 +219,7 @@ async fn real_optional_runtime_synthesizes_offline_and_stops() {
             &base,
             "Folio reads this passage entirely on your device.",
             generation,
+            "alba",
         )
         .await
         .unwrap();
@@ -228,10 +229,55 @@ async fn real_optional_runtime_synthesizes_offline_and_stops() {
         u32::from_le_bytes(audio[4..8].try_into().unwrap()) as usize,
         audio.len() - 8
     );
+    if source.join("eponine.safetensors").exists() {
+        let missing = manager
+            .synthesize(&base, "Folio reads aloud.", generation, "eponine")
+            .await
+            .unwrap_err();
+        assert!(missing.contains("Download this voice"));
+        fs::copy(
+            source.join("eponine.safetensors"),
+            dir.join("eponine.safetensors"),
+        )
+        .unwrap();
+        let other_voice = manager
+            .synthesize(
+                &base,
+                "Folio reads this passage entirely on your device.",
+                generation,
+                "eponine",
+            )
+            .await
+            .unwrap();
+        assert_eq!(&other_voice[..4], b"RIFF");
+        assert_ne!(audio, other_voice);
+    }
     manager.stop();
     assert!(manager
-        .synthesize(&base, "This request was cancelled.", generation)
+        .synthesize(&base, "This request was cancelled.", generation, "alba")
         .await
         .is_err());
     fs::remove_dir_all(base).unwrap();
+}
+
+#[tokio::test]
+async fn voice_catalog_includes_eponine_and_rejects_unknown_downloads() {
+    let manager = TtsManager::default();
+    let dir = std::env::temp_dir().join("folio-tts-no-such-installation");
+    let status = manager.status(&dir);
+    assert_eq!(status.voices.len(), 27);
+    let voice = status
+        .voices
+        .iter()
+        .find(|voice| voice.id == "eponine")
+        .unwrap();
+    assert_eq!(voice.size, 6_932_280);
+    assert!(!voice.installed);
+    for voice in ["", "../voice", "unknown"] {
+        assert!(manager
+            .install(&dir, voice)
+            .await
+            .unwrap_err()
+            .contains("Unknown read aloud voice"));
+    }
 }

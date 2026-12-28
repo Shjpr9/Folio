@@ -152,14 +152,16 @@
         <label class="checkbox-setting" for="reopen-last-pdf"><input id="reopen-last-pdf" name="reopen_last_pdf" type="checkbox" checked /><span>Reopen open documents on startup</span></label>
         <section class="speech-settings" aria-labelledby="speech-settings-title">
           <h3 id="speech-settings-title">Read aloud</h3>
-          <p>Optional English voice · Alba. Download the native speech engine and voice separately. Reading stays on your device and works offline after setup.</p>
+          <p>Read selections and answers aloud offline after downloading a voice.</p>
+          <label for="speech-voice">Read aloud voice</label>
+          <select id="speech-voice" disabled><option value="">---Select a Voice---</option></select>
           <p id="speech-pack-status" role="status" aria-live="polite">Open in the desktop app to set up read aloud.</p>
           <progress id="speech-progress" aria-label="Read aloud download progress" max="100" value="0" hidden></progress>
-          <div class="speech-setup-actions"><button id="speech-install" type="button" class="button secondary" disabled>Download read aloud</button><button id="speech-cancel" type="button" class="button secondary" hidden>Cancel download</button><button id="speech-remove" type="button" class="button secondary" hidden>Remove read aloud</button></div>
+          <div class="speech-setup-actions"><button id="speech-install" type="button" class="button secondary" disabled hidden>Download voice</button><button id="speech-cancel" type="button" class="button secondary" hidden>Cancel download</button><button id="speech-remove" type="button" class="button secondary" hidden>Remove read aloud</button></div>
           <div id="speech-setup-error" class="notice error" role="alert" hidden></div>
         </section>
         <div id="settings-error" class="notice error" role="alert" hidden></div>
-        <div class="dialog-footer"><button type="button" id="cancel-settings" class="button secondary">Cancel</button><button type="submit" class="button primary">Use these settings</button></div>
+        <div class="dialog-footer"><button type="button" id="cancel-settings" class="button secondary">Cancel</button><button id="apply-settings" type="submit" class="button primary">Use these settings</button></div>
       </form>
     </dialog>
     <script type="module" src="/src/main.js"></script>

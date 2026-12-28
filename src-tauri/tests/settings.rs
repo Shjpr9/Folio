@@ -36,6 +36,18 @@ fn older_settings_default_to_english_and_saved_translation_language_survives_rel
 }
 
 #[test]
+fn older_settings_leave_voice_unselected_and_applied_voice_survives_reload() {
+    let directory = Directory::new();
+    let mut settings = configured();
+    assert!(settings.speech_voice.is_empty());
+    settings.speech_voice = "eponine".into();
+    save(&directory.0, &settings).unwrap();
+    settings.speech_voice = "../unknown".into();
+    assert!(save(&directory.0, &settings).is_err());
+    assert_eq!(load(&directory.0).unwrap().speech_voice, "eponine");
+}
+
+#[test]
 fn missing_file_uses_system_theme_and_no_saved_zoom() {
     let directory = Directory::new();
     let result = serde_json::to_value(load(&directory.0).unwrap()).unwrap();

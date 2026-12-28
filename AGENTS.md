@@ -21,6 +21,8 @@ Use the pressed position as the anchor for a PDF text drag. Resolve gaps from th
 
 Selection AI actions share `captureContext` and the desktop `complete` command. Add actions to both the sidebar and fullscreen context menu as appropriate. Translate sends the selected text and its surrounding sentence as separate fields and uses the saved `translation_language` preference. Extract the sentence from the DOM range in `src/context.js` so repeated words use the correct occurrence. If an English selection comes back unchanged, check the Translate prompt and echo handling in `src-tauri/src/ai.rs`. Keep request coverage in `src-tauri/tests/ai.rs` and verify both result surfaces in `tests/reader.spec.js`. Keep the provider settings button available in the assistant footer and verify its visibility in `tests/reader.spec.js`.
 
+Read aloud voice selection lives in the Settings dialog in `index.html`. In `src/main.js`, keep the draft separate from applied `speech_voice` until the user saves. An empty voice keeps narration optional. `src-tauri/src/tts.rs` validates voice IDs against the pinned catalog and installs extra voice files alongside the shared English model. Keep Alba at `voice.safetensors` and preserve the install directory so previous downloads are still recognized. Verify the dropdown and playback in `tests/tts.spec.js`, and use the [offline fixture](TECHNICAL.md#offline-voice-test) to diagnose voice loading errors.
+
 ## Verification and releases
 Keep PDF.js behind the first PDF open in `src/main.js` so the startup chunk stays under Vite’s 500 kB limit. Run `npm run build` and check its chunk report. Use `FOLIO_TEST_BUILT=1 npm run test:e2e -- tests/reader.spec.js` to verify the generated chunks and PDF rendering through Vite Preview.
 

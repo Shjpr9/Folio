@@ -28,10 +28,33 @@ pub struct Artifact {
 struct Catalog {
     engines: HashMap<String, Artifact>,
     assets: Vec<Artifact>,
+    voices: std::collections::BTreeMap<String, Artifact>,
 }
 fn catalog() -> Catalog {
     serde_json::from_str(include_str!("tts_catalog.json")).expect("bundled speech catalog")
 }
+pub fn validate_voice(voice: &str) -> Result<(), String> {
+    if voice.is_empty() {
+        return Ok(());
+    }
+    voice_asset(&catalog(), voice).map(|_| ())
+}
+fn voice_asset<'a>(catalog: &'a Catalog, voice: &str) -> Result<&'a Artifact, String> {
+    catalog
+        .voices
+        .get(voice)
+        .ok_or_else(|| "Unknown read aloud voice.".into())
+}
+fn voice_installed(dir: &Path, asset: &Artifact) -> bool {
+    fs::metadata(dir.join(&asset.name)).is_ok_and(|file| file.is_file() && file.len() == asset.size)
+}
+#[derive(Clone, Serialize)]
+pub struct VoiceStatus {
+    pub id: String,
+    pub size: u64,
+    pub installed: bool,
+}
+
 pub fn platform() -> String {
     let arch = std::env::consts::ARCH;
     let os = match std::env::consts::OS {
@@ -58,6 +81,7 @@ pub struct Status {
     pub downloaded: u64,
     pub total: u64,
     pub message: String,
+    pub voices: Vec<VoiceStatus>,
 }
 #[derive(Deserialize, Serialize)]
 struct Installation {
@@ -67,6 +91,7 @@ struct Installation {
 struct Engine {
     child: Child,
     port: u16,
+    voice: String,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
@@ -184,9 +209,21 @@ impl TtsManager {
         let catalog = catalog();
         let engine = catalog.engines.get(&platform());
         state.supported = engine.is_some();
-        state.total =
-            engine.map_or(0, |a| a.size) + catalog.assets.iter().map(|a| a.size).sum::<u64>();
-        state.installed = installed(&base.join(PACK)).is_some();
+        let dir = base.join(PACK);
+        state.installed = installed(&dir).is_some();
+        if state.phase != "installing" {
+            state.total =
+                engine.map_or(0, |a| a.size) + catalog.assets.iter().map(|a| a.size).sum::<u64>();
+        }
+        state.voices = catalog
+            .voices
+            .iter()
+            .map(|(id, asset)| VoiceStatus {
+                id: id.clone(),
+                size: asset.size,
+                installed: state.installed && voice_installed(&dir, asset),
+            })
+            .collect();
         if state.phase.is_empty() {
             state.phase = "idle".into();
         }
@@ -231,7 +268,7 @@ impl TtsManager {
         self.generation.load(Ordering::SeqCst)
     }
 
-    pub async fn install(&self, base: &Path) -> Result<(), String> {
+    pub async fn install(&self, base: &Path, voice: &str) -> Result<(), String> {
         let _operation = self
             .operation
             .try_lock()
@@ -241,16 +278,47 @@ impl TtsManager {
             .engines
             .get(&platform())
             .ok_or("Read aloud is not available for this operating system or CPU yet.")?;
-        if installed(&base.join(PACK)).is_some() {
+        let asset = voice_asset(&cat, voice)?;
+        let final_dir = base.join(PACK);
+        let has_pack = installed(&final_dir).is_some();
+        if has_pack && voice_installed(&final_dir, asset) {
             return Ok(());
         }
-        self.stop();
         let generation = self.download_generation.load(Ordering::SeqCst);
-        self.status
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .downloaded = 0;
-        self.update("installing", "Downloading the speech engine…");
+        {
+            let mut state = self.status.lock().unwrap_or_else(|e| e.into_inner());
+            state.downloaded = 0;
+            state.total = asset.size
+                + if has_pack {
+                    0
+                } else {
+                    artifact.size + cat.assets.iter().map(|a| a.size).sum::<u64>()
+                };
+            state.phase = "installing".into();
+            state.message = if has_pack {
+                "Downloading voice…"
+            } else {
+                "Downloading the speech engine…"
+            }
+            .into();
+        }
+        if has_pack {
+            let partial = final_dir.join("voice.partial");
+            let result = async {
+                self.download(&client()?, asset, &partial, generation)
+                    .await?;
+                self.check_download(generation)?;
+                fs::rename(&partial, final_dir.join(&asset.name))
+                    .map_err(|_| "Could not install the voice.".to_string())
+            }
+            .await;
+            if result.is_err() {
+                let _ = fs::remove_file(&partial);
+            }
+            self.update("idle", "");
+            return result;
+        }
+        self.stop();
         let staging = base.join(format!("{PACK}.partial"));
         let result = async {
             fs::create_dir_all(base).map_err(|_| {
@@ -278,16 +346,15 @@ impl TtsManager {
             )?;
             fs::remove_file(staging.join("engine.archive"))
                 .map_err(|_| "Could not finish the speech engine download.")?;
-            for asset in &cat.assets {
+            for asset in cat.assets.iter().chain(std::iter::once(asset)) {
                 self.update(
                     "installing",
-                    &format!("Downloading English voice: {}…", asset.name),
+                    &format!("Downloading speech file: {}…", asset.name),
                 );
                 self.download(&http, asset, &staging.join(&asset.name), generation)
                     .await?;
             }
             self.check_download(generation)?;
-            let final_dir = base.join(PACK);
             write_config(&staging, &final_dir)?;
             fs::write(
                 staging.join("LICENSE.txt"),
@@ -321,7 +388,7 @@ impl TtsManager {
         self.update(
             "idle",
             if result.is_ok() {
-                "English · Alba is ready. Speech stays on your device."
+                "Read aloud is ready. Speech stays on your device."
             } else {
                 "Download stopped. You can retry."
             },
@@ -401,6 +468,7 @@ impl TtsManager {
         base: &Path,
         text: &str,
         generation: u64,
+        voice: &str,
     ) -> Result<Vec<u8>, String> {
         validate_text(text)?;
         self.check(generation)?;
@@ -408,12 +476,19 @@ impl TtsManager {
         self.check(generation)?;
         let dir = base.join(PACK);
         let manifest = installed(&dir).ok_or("Download read aloud in Settings first.")?;
+        let catalog = catalog();
+        let asset = voice_asset(&catalog, voice)?;
+        if !voice_installed(&dir, asset) {
+            return Err("Download this voice in Settings first.".into());
+        }
+        let voice_path = dir.join(&asset.name);
         let http = local_client()?;
         let existing = self
             .engine
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
+            .filter(|engine| engine.voice == voice)
             .map(|engine| engine.port);
         let port = if let Some(port) = existing {
             port
@@ -441,7 +516,7 @@ impl TtsManager {
                 ])
                 .arg(dir.join("model.yaml"))
                 .arg("--default-voice")
-                .arg(dir.join("voice.safetensors"))
+                .arg(voice_path)
                 .arg("--quantize")
                 .env("RAYON_NUM_THREADS", "2")
                 .stdin(Stdio::null())
@@ -459,7 +534,11 @@ impl TtsManager {
                 let child = command.spawn().map_err(|_| {
                     "Could not start the speech engine. Remove and download read aloud again."
                 })?;
-                *engine = Some(Engine { child, port });
+                *engine = Some(Engine {
+                    child,
+                    port,
+                    voice: voice.into(),
+                });
             }
             let deadline = Instant::now() + Duration::from_secs(90);
             loop {
@@ -642,8 +721,9 @@ pub fn tts_status(
 pub async fn tts_install(
     app: tauri::AppHandle,
     manager: tauri::State<'_, TtsManager>,
+    voice: String,
 ) -> Result<(), String> {
-    manager.install(&directory(&app)?).await
+    manager.install(&directory(&app)?, &voice).await
 }
 #[cfg(feature = "desktop")]
 #[tauri::command]
@@ -675,9 +755,10 @@ pub async fn tts_synthesize(
     manager: tauri::State<'_, TtsManager>,
     text: String,
     generation: u64,
+    voice: String,
 ) -> Result<tauri::ipc::Response, String> {
     manager
-        .synthesize(&directory(&app)?, &text, generation)
+        .synthesize(&directory(&app)?, &text, generation, &voice)
         .await
         .map(tauri::ipc::Response::new)
 }

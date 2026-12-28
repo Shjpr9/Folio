@@ -42,17 +42,22 @@ const speechInvoke = (command, args) => {
 };
 let speechInstalling = false;
 let speechInstallVersion = 0;
+let speechPack;
+let savingSettings = false;
+const voiceName = id => id === 'eponine' ? 'Éponine' : id.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+const voiceReady = id => speechPack?.voices?.some(voice => voice.id === id && voice.installed);
+const canApplyVoice = () => !$('speech-voice').value || (!$('speech-remove').disabled && voiceReady($('speech-voice').value));
 const speech = createSpeechPlayer({
   prepare: async isCurrent => {
-    const status = await refreshSpeechPack();
+    await refreshSpeechPack();
     if (!isCurrent()) return false;
-    if (status.installed) return true;
+    if (voiceReady(settings.speech_voice)) return true;
     if ($('answer-dialog').open) $('answer-dialog').close();
     await showSettings();
     return false;
   },
   begin: () => speechInvoke('tts_begin'),
-  synthesize: (text, generation) => speechInvoke('tts_synthesize', { text, generation }),
+  synthesize: (text, generation) => speechInvoke('tts_synthesize', { text, generation, voice: settings.speech_voice }),
   stopEngine: () => speechInvoke('tts_stop'),
   onChange: state => {
     $('speech-player').hidden = state.phase === 'idle';
@@ -67,20 +72,47 @@ document.querySelector('.reader').append($('speech-home'));
 
 async function refreshSpeechPack() {
   const status = await speechInvoke('tts_status');
-  const downloading = speechInstalling || status.phase === 'installing';
+  speechPack = status;
+  const select = $('speech-voice');
+  const ids = ['', ...(status.voices ?? []).map(voice => voice.id)];
+  if (ids.join(',') !== Array.from(select.options, option => option.value).join(',')) {
+    const draft = select.value;
+    select.replaceChildren(...ids.map(id => new Option(id ? voiceName(id) : '---Select a Voice---', id)));
+    select.value = ids.includes(draft) ? draft : '';
+  }
+  renderSpeechPack();
+}
+function renderSpeechPack() {
+  const status = speechPack;
+  const select = $('speech-voice');
+  const id = select.value;
+  const ready = voiceReady(id);
+  const downloading = speechInstalling || status?.phase === 'installing';
+  const extra = status?.voices?.find(voice => voice.id === id)?.size ?? 0;
+  const bytes = status?.phase === 'installing' ? status.total : (status?.installed ? 0 : status?.total ?? 0) + extra;
+  const downloaded = status?.phase === 'installing' ? status.downloaded : 0;
   const megabytes = value => (value / 1_000_000).toFixed(1);
-  $('speech-install').hidden = status.installed || downloading;
-  $('speech-install').disabled = !status.supported;
-  $('speech-install').textContent = `Download read aloud · ${megabytes(status.total)} MB`;
-  $('speech-remove').hidden = !status.installed || downloading;
+  select.disabled = !status?.supported || downloading;
+  $('apply-settings').disabled = savingSettings || !canApplyVoice();
+  $('speech-install').hidden = !id || ready || downloading;
+  $('speech-install').disabled = !status?.supported;
+  $('speech-install').textContent = `Download voice · ${megabytes(bytes)} MB`;
+  $('speech-remove').hidden = !status?.installed || downloading;
   $('speech-cancel').hidden = !downloading;
   $('speech-progress').hidden = !downloading;
-  $('speech-progress').value = status.total ? Math.min(100, status.downloaded / status.total * 100) : 0;
-  $('speech-pack-status').textContent = !status.supported ? 'Read aloud is not available for this operating system or CPU yet.'
-    : downloading ? `${status.message || 'Downloading read aloud…'} ${megabytes(status.downloaded)} / ${megabytes(status.total)} MB`
-    : status.installed ? 'English · Alba installed. Ready to read offline.' : 'Download once to read selections and answers aloud. No account needed.';
-  return status;
+  $('speech-progress').value = downloading && bytes ? Math.min(100, downloaded / bytes * 100) : 0;
+  $('speech-pack-status').textContent = !status ? 'Open in the desktop app to set up read aloud.'
+    : !status.supported ? 'Read aloud is not available for this operating system or CPU yet.'
+    : downloading ? `${status.phase === 'installing' ? status.message || 'Downloading read aloud…' : 'Preparing download…'} ${megabytes(downloaded)} / ${megabytes(bytes)} MB`
+    : ready ? `${voiceName(id)} installed. Ready to read offline.`
+    : !id ? 'Select a voice to set up read aloud.'
+    : !status.installed ? 'This first download includes the shared speech engine and English model.'
+    : 'Download this voice to use it offline.';
 }
+$('speech-voice').addEventListener('change', () => {
+  errorAt('speech-setup-error');
+  renderSpeechPack();
+});
 async function readAloud(text, label) {
   await speech.play(text, label);
 }
@@ -92,15 +124,13 @@ $('speech-stop').addEventListener('click', () => speech.stop());
 $('speech-rate').addEventListener('change', event => speech.setRate(Number(event.target.value)));
 $('speech-install').addEventListener('click', async () => {
   if (speechInstalling) return;
+  const voice = $('speech-voice').value;
   speechInstalling = true;
   const version = ++speechInstallVersion;
-  $('speech-install').hidden = true;
-  $('speech-cancel').hidden = false;
-  $('speech-progress').hidden = false;
-  $('speech-pack-status').textContent = 'Preparing download…';
+  renderSpeechPack();
   errorAt('speech-setup-error');
   const poll = setInterval(() => refreshSpeechPack().catch(() => {}), 500);
-  try { await refreshSpeechPack(); if (version === speechInstallVersion) await speechInvoke('tts_install'); }
+  try { await refreshSpeechPack(); if (version === speechInstallVersion) await speechInvoke('tts_install', { voice }); }
   catch (error) { if (version === speechInstallVersion) errorAt('speech-setup-error', String(error)); }
   finally { clearInterval(poll); speechInstalling = false; await refreshSpeechPack().catch(error => errorAt('speech-setup-error', error)); }
 });
@@ -113,9 +143,10 @@ $('speech-cancel').addEventListener('click', async () => {
 });
 $('speech-remove').addEventListener('click', async () => {
   $('speech-remove').disabled = true;
+  renderSpeechPack();
   try { await speech.stop(); await speechInvoke('tts_remove'); await refreshSpeechPack(); }
   catch (error) { errorAt('speech-setup-error', String(error)); }
-  finally { $('speech-remove').disabled = false; }
+  finally { $('speech-remove').disabled = false; renderSpeechPack(); }
 });
 
 function errorAt(id, error = '') {
@@ -551,6 +582,12 @@ async function showSettings() {
   for (const name of ['endpoint_url', 'api_key', 'model', 'theme', 'translation_language']) $('settings-form').elements[name].value = settings[name];
   $('reopen-last-pdf').checked = settings.reopen_last_pdf;
   errorAt('settings-error');
+  const select = $('speech-voice');
+  if (settings.speech_voice && !Array.from(select.options).some(option => option.value === settings.speech_voice)) {
+    select.add(new Option(voiceName(settings.speech_voice), settings.speech_voice));
+  }
+  select.value = settings.speech_voice;
+  renderSpeechPack();
   $('settings-dialog').showModal();
   refreshSpeechPack().catch(error => {
     $('speech-pack-status').textContent = String(error?.message || error);
@@ -690,14 +727,17 @@ $('settings-form').addEventListener('submit', async event => {
   const input = Object.fromEntries(new FormData(event.target));
   for (const key in input) input[key] = input[key].trim();
   input.reopen_last_pdf = $('reopen-last-pdf').checked;
-  const submit = event.submitter;
-  submit.disabled = true;
+  if (savingSettings || !canApplyVoice()) return;
+  input.speech_voice = $('speech-voice').value;
+  savingSettings = true;
+  renderSpeechPack();
   try {
     validateSettings(input);
+    if (input.speech_voice !== settings.speech_voice) await speech.stop();
     await saveSettings(input, true);
     $('settings-dialog').close();
   } catch (error) { errorAt('settings-error', error); }
-  finally { submit.disabled = false; }
+  finally { savingSettings = false; renderSpeechPack(); }
 });
 $('theme-toggle').addEventListener('click', async () => {
   await settingsReady;

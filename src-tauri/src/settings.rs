@@ -19,6 +19,7 @@ pub struct Settings {
     pub api_key: String,
     pub model: String,
     pub translation_language: String,
+    pub speech_voice: String,
     pub theme: Theme,
     pub zoom: Option<f64>,
     pub recolor_pdf: bool,
@@ -36,6 +37,7 @@ impl Default for Settings {
             api_key: String::new(),
             model: String::new(),
             translation_language: crate::ai::default_translation_language(),
+            speech_voice: String::new(),
             theme: Theme::default(),
             zoom: None,
             recolor_pdf: false,
@@ -62,6 +64,7 @@ pub struct ReadingPosition {
 
 impl Settings {
     fn validate(&self) -> Result<(), String> {
+        crate::tts::validate_voice(&self.speech_voice)?;
         crate::ai::validate_translation_language(&self.translation_language)?;
         if self
             .last_pdf_path
